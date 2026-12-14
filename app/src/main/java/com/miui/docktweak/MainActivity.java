@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
                     @Override
                     public void run() {
                         final String r = execRoot(writeConfCmd(b64));
+                        writeUiLog("save: " + r.replace('\n', '|'));
                         runOnUiThread(new Runnable() {
                             @Override
                             public void run() {
@@ -94,6 +95,17 @@ public class MainActivity extends Activity {
                 .commit();
     }
 
+    private void writeUiLog(String s) {
+        try {
+            java.io.File f = new java.io.File(getFilesDir(), "ui.log");
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(f, true);
+            fos.write((new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date())
+                    + " " + s + "\n").getBytes(StandardCharsets.UTF_8));
+            fos.close();
+        } catch (Throwable ignored) {
+        }
+    }
+
     private String confBase64() {
         String conf = "hide_indicator=" + swHideIndicator.isChecked() + "\n"
                 + "row_count=" + parse(etRows) + "\n"
@@ -125,6 +137,7 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 final String result = execRoot(cmd);
+                writeUiLog("restart: " + result.replace('\n', '|'));
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
