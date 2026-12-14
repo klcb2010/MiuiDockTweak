@@ -164,6 +164,8 @@ public class HookEntry implements IXposedHookLoadPackage {
         }
     }
 
+    private static volatile boolean sPrimaryOk = false;
+
     private static void adjustCellHeight(Object rules) {
         try {
             int countY = XposedHelpers.getIntField(rules, "mCellCountY");
@@ -176,6 +178,8 @@ public class HookEntry implements IXposedHookLoadPackage {
             if (countY <= 0 || cellW <= 0) {
                 return;
             }
+            // 能正常读到这些私有字段，说明主方案可用，兜底不再插手
+            sPrimaryOk = true;
             // Dock 顶边 = screenH - hotseatH - Dock 底部间距；图标区底边再留 sIconGapPx
             int avail = screenH - topPad - hotseatH - sGapPx - sIconGapPx;
             int newH = avail / countY;
@@ -327,6 +331,10 @@ public class HookEntry implements IXposedHookLoadPackage {
     }
 
     private static void applyFallback(View hotseat) {
+        if (sPrimaryOk) {
+            // 主方案（改网格尺寸）正常，兜底完全不插手
+            return;
+        }
         if (hotseat == null || !hotseat.isAttachedToWindow()) {
             return;
         }
@@ -334,23 +342,22 @@ public class HookEntry implements IXposedHookLoadPackage {
         if (ws == null) {
             return;
         }
-        int iconBottom = measureIconBottom(ws);
-        if (iconBottom <= 0) {
+        int iconBottomInWindow = measureIconBottom(ws);
+        if (iconBottomInWindow <= 0) {
             return;
         }
-        int[] loc = new int[2];
-        ws.getLocationInWindow(loc);
         // 扣掉当前 translationY，得到「未平移」的图标底边窗口坐标
         float curTx = ws.getTranslationY();
-        int baseIconBottom = (int) (iconBottom + loc[1] - curTx);
+        int baseIconBottom = Math.round(iconBottomInWindow - curTx);
 
         int[] hloc = new int[2];
         hotseat.getLocationInWindow(hloc);
-        int hotseatTop = (int) (hloc[1] - hotseat.getTranslationY());
+        int hotseatTop = hloc[1];
 
         int maxDown = Math.round(120 * density());
+        int minAct = Math.round(24 * density());
         int desired = hotseatTop - baseIconBottom - sIconGapPx;
-        if (desired < 0) {
+        if (desired < minAct) {
             desired = 0;
         }
         if (desired > maxDown) {
@@ -403,16 +410,14 @@ public class HookEntry implements IXposedHookLoadPackage {
     }
 
     /**
-     * 在 Workspace 子树里找所有「一行以内高度的叶子/图标」的最大底边（相对 Workspace）。
+     * 在 Workspace 子树里找所有「一行以内高度的叶子/图标」，返回其最大底边的窗口坐标。
      */
     private static int measureIconBottom(View ws) {
         int wsH = ws.getHeight();
         if (wsH <= 0) {
             return -1;
         }
-        int maxBottom = -1;
-        maxBottom = scanIcons(ws, wsH, 0, maxBottom);
-        return maxBottom;
+        return scanIcons(ws, wsH, 0, -1);
     }
 
     private static int scanIcons(View v, int wsH, int depth, int maxBottom) {
@@ -421,11 +426,14 @@ public class HookEntry implements IXposedHookLoadPackage {
         }
         int h = v.getHeight();
         if (h > 0 && h <= (int) (wsH * 0.25f)) {
+            String cls = v.getClass().getName();
             boolean leafLike = !(v instanceof ViewGroup)
-                    || v.getClass().getName().contains("ShortcutIcon")
-                    || v.getClass().getName().contains("Icon");
+                    || cls.contains("ShortcutIcon")
+                    || cls.contains("Icon");
             if (leafLike) {
-                int bottom = v.getBottom();
+                int[] loc = new int[2];
+                v.getLocationInWindow(loc);
+                int bottom = loc[1] + h;
                 if (bottom > maxBottom) {
                     maxBottom = bottom;
                 }
