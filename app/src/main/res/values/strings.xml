@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dock Tweak</string>
+    <string name="xposed_desc">Hide the MIUI launcher page indicator and move the dock down to the bottom of the screen.</string>
+    <string name="title_hide_indicator">Hide page indicator</string>
+    <string name="title_dock_gap">Dock bottom gap (dp)</string>
+    <string name="title_extra_down">Extra dock offset (dp)</string>
+    <string name="btn_save">Save</string>
+    <string name="hint_saved">Saved. Restart the launcher to apply.</string>
+    <string name="hint_restart">Restart: Settings - Apps - Manage apps - System launcher - Force stop</string>
+    <string-array name="xposed_scope">
+        <item>com.miui.home</item>
+    </string-array>
+</resources>
