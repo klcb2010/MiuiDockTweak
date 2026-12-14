@@ -16,13 +16,10 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 /**
  * LSPosed hook entry for com.miui.home (HyperOS / MIUI launcher).
  *
- * 目标效果：
- *  1) 不显示页面指示器（Workspace 底部的分页指示条）
- *  2) Dock 栏贴近屏幕底部
- *  3) 桌面图标行数可调（默认 7 行），把 Dock 上方空出的高度吃满
- *
- * 只改写 GridSizeCalRules / PhoneDeviceRules 的尺寸计算入口与 LauncherIndicator 的可见性，
- * 不替换任何视图层级、不修改资源。
+ *  1) 不显示页面指示器
+ *  2) Dock 栏贴底（可设置底部间距）
+ *  3) 图标行数可调（默认 7 行）
+ *  4) 图标最后一行与 Dock 的间距可调（通过放大网格 cell 高度，把剩余高度摊到行距里）
  */
 public class HookEntry implements IXposedHookLoadPackage {
 
@@ -41,6 +38,7 @@ public class HookEntry implements IXposedHookLoadPackage {
     private static int sGapPx = 0;
     private static int sExtraDownPx = 0;
     private static int sRowCount = 7;
+    private static int sIconGapPx = 0;
     private static boolean sDump = false;
 
     @Override
@@ -49,13 +47,18 @@ public class HookEntry implements IXposedHookLoadPackage {
             return;
         }
         loadPrefs();
-        L("attach: hideIndicator=" + sHideIndicator + ", gapPx=" + sGapPx
-                + ", extraDownPx=" + sExtraDownPx + ", rowCount=" + sRowCount + ", dump=" + sDump);
+        L("attach: hideIndicator=" + sHideIndicator + ", gapPx=" + sGapPx + ", extraDownPx=" + sExtraDownPx
+                + ", rowCount=" + sRowCount + ", iconGapPx=" + sIconGapPx + ", dump=" + sDump);
 
         hookGridSize(lpparam.classLoader);
         hookRowCount(lpparam.classLoader);
+        hookCellHeight(lpparam.classLoader);
         hookIndicatorView(lpparam.classLoader);
         hookHotSeats(lpparam.classLoader);
+    }
+
+    private static float density() {
+        return Resources.getSystem().getDisplayMetrics().density;
     }
 
     private static void loadPrefs() {
@@ -65,11 +68,13 @@ public class HookEntry implements IXposedHookLoadPackage {
             sHideIndicator = sp.getBoolean("hide_indicator", true);
             int gapDp = sp.getInt("dock_gap_dp", 0);
             int extraDp = sp.getInt("extra_down_dp", 0);
+            int iconGapDp = sp.getInt("icon_gap_dp", 8);
             sRowCount = sp.getInt("row_count", 7);
             sDump = sp.getBoolean("dump_log", false);
-            float density = Resources.getSystem().getDisplayMetrics().density;
-            sGapPx = Math.max(0, Math.round(gapDp * density));
-            sExtraDownPx = Math.max(0, Math.round(extraDp * density));
+            float d = density();
+            sGapPx = Math.max(0, Math.round(gapDp * d));
+            sExtraDownPx = Math.max(0, Math.round(extraDp * d));
+            sIconGapPx = Math.max(0, Math.round(iconGapDp * d));
         } catch (Throwable t) {
             L("loadPrefs failed: " + t);
         }
@@ -77,11 +82,9 @@ public class HookEntry implements IXposedHookLoadPackage {
 
     private static void hookGridSize(ClassLoader cl) {
         if (sHideIndicator) {
-            // 指示器不再占位，Workspace 的网格区域可以往下扩
             hookIntGetter(cl, "getIndicatorHeight", 0);
             hookIntGetter(cl, "getWorkspaceIndicatorMarginBottom", 0);
         }
-        // Dock 距屏幕底部的间距
         hookIntGetter(cl, "getHotseatMarginBottom", sGapPx);
     }
 
@@ -93,15 +96,12 @@ public class HookEntry implements IXposedHookLoadPackage {
                     param.setResult(value);
                 }
             });
-            L("hooked " + CLS_GRID_RULES + "." + method + " => " + value);
+            L("hooked " + method + " => " + value);
         } catch (Throwable t) {
             L("hook " + method + " failed: " + t);
         }
     }
 
-    /**
-     * 行数：固定行数布局（calGridSizeByFixedRows）与自动布局（calCellCountY*）两条路都接管。
-     */
     private static void hookRowCount(ClassLoader cl) {
         final int rows = sRowCount;
         if (rows <= 0) {
@@ -145,6 +145,58 @@ public class HookEntry implements IXposedHookLoadPackage {
         }
     }
 
+    /**
+     * 把网格 cell 高度撑大，让「行数 x 行高」正好占到 Dock 上方，剩余高度摊进行距。
+     * 等价于把最后一行图标往下推，缩短它与 Dock 的距离。
+     */
+    private static void hookCellHeight(ClassLoader cl) {
+        try {
+            XposedHelpers.findAndHookMethod(CLS_GRID_RULES, cl, "calVariableValues",
+                    int.class, int.class, int.class, new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            adjustCellHeight(param.thisObject);
+                        }
+                    });
+            L("hooked calVariableValues");
+        } catch (Throwable t) {
+            L("hook calVariableValues failed: " + t);
+        }
+    }
+
+    private static void adjustCellHeight(Object rules) {
+        try {
+            int countY = XposedHelpers.getIntField(rules, "mCellCountY");
+            int cellW = XposedHelpers.getIntField(rules, "mCellWidth");
+            int cellH = XposedHelpers.getIntField(rules, "mCellHeight");
+            int hotseatH = XposedHelpers.getIntField(rules, "mHotseatCellHeight");
+            int screenH = XposedHelpers.getIntField(rules, "mScreenHeight");
+            Object topPadVal = XposedHelpers.getObjectField(rules, "mWorkspaceTopPadding");
+            int topPad = ((Integer) XposedHelpers.callMethod(topPadVal, "getValue")).intValue();
+            if (countY <= 0 || cellW <= 0) {
+                return;
+            }
+            // Dock 顶边 = screenH - hotseatH - Dock 底部间距；图标区底边再留 sIconGapPx
+            int avail = screenH - topPad - hotseatH - sGapPx - sIconGapPx;
+            int newH = avail / countY;
+            int maxH = Math.round(cellW * 1.5f);
+            if (newH > maxH) {
+                newH = maxH;
+            }
+            if (newH < cellH) {
+                newH = cellH;
+            }
+            L("cellHeight calc: screenH=" + screenH + " topPad=" + topPad + " hotseatH=" + hotseatH
+                    + " gap=" + sGapPx + " iconGap=" + sIconGapPx + " countY=" + countY
+                    + " oldH=" + cellH + " newH=" + newH);
+            if (newH != cellH) {
+                XposedHelpers.setIntField(rules, "mCellHeight", newH);
+            }
+        } catch (Throwable t) {
+            L("adjustCellHeight failed: " + t);
+        }
+    }
+
     private static void hookIndicatorView(ClassLoader cl) {
         if (!sHideIndicator) {
             return;
@@ -157,7 +209,7 @@ public class HookEntry implements IXposedHookLoadPackage {
                             hideAndKeep((View) param.thisObject);
                         }
                     });
-            L("hooked " + CLS_INDICATOR + ".onAttachedToWindow");
+            L("hooked LauncherIndicator.onAttachedToWindow");
         } catch (Throwable t) {
             L("hook indicator failed: " + t);
         }
@@ -208,7 +260,7 @@ public class HookEntry implements IXposedHookLoadPackage {
                             });
                         }
                     });
-            L("hooked " + CLS_HOTSEATS + ".onAttachedToWindow");
+            L("hooked HotSeats.onAttachedToWindow");
         } catch (Throwable t) {
             L("hook HotSeats failed: " + t);
         }

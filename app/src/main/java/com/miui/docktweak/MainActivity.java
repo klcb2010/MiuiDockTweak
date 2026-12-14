@@ -21,6 +21,7 @@ public class MainActivity extends Activity {
 
     private Switch swHideIndicator;
     private EditText etRows;
+    private EditText etIconGap;
     private EditText etGap;
     private EditText etExtra;
     private CheckBox cbDump;
@@ -33,6 +34,7 @@ public class MainActivity extends Activity {
 
         swHideIndicator = findViewById(R.id.sw_hide_indicator);
         etRows = findViewById(R.id.et_rows);
+        etIconGap = findViewById(R.id.et_icon_gap);
         etGap = findViewById(R.id.et_gap);
         etExtra = findViewById(R.id.et_extra);
         cbDump = findViewById(R.id.cb_dump);
@@ -42,6 +44,7 @@ public class MainActivity extends Activity {
         final SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         swHideIndicator.setChecked(sp.getBoolean("hide_indicator", true));
         etRows.setText(String.valueOf(sp.getInt("row_count", 7)));
+        etIconGap.setText(String.valueOf(sp.getInt("icon_gap_dp", 8)));
         etGap.setText(String.valueOf(sp.getInt("dock_gap_dp", 0)));
         etExtra.setText(String.valueOf(sp.getInt("extra_down_dp", 0)));
         cbDump.setChecked(sp.getBoolean("dump_log", false));
@@ -67,6 +70,7 @@ public class MainActivity extends Activity {
         sp.edit()
                 .putBoolean("hide_indicator", swHideIndicator.isChecked())
                 .putInt("row_count", parse(etRows))
+                .putInt("icon_gap_dp", parse(etIconGap))
                 .putInt("dock_gap_dp", parse(etGap))
                 .putInt("extra_down_dp", parse(etExtra))
                 .putBoolean("dump_log", cbDump.isChecked())
@@ -76,7 +80,6 @@ public class MainActivity extends Activity {
     private void restartLauncher() {
         btnRestart.setEnabled(false);
         Toast.makeText(this, "正在重启桌面…", Toast.LENGTH_SHORT).show();
-        // 先 kill 掉桌面进程，再拉起默认桌面；首次执行会弹 root 授权
         final String cmd = "pid=$(pidof " + LAUNCHER_PKG + ");"
                 + "if [ -n \"$pid\" ]; then kill -9 $pid; fi;"
                 + "sleep 1;"

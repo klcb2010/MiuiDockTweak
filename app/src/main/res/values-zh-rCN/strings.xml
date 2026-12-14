@@ -4,6 +4,7 @@
     <string name="xposed_desc">隐藏小米桌面页面指示器，Dock 栏贴底，并补满桌面图标行数。</string>
     <string name="title_hide_indicator">隐藏页面指示器</string>
     <string name="title_row_count">桌面行数（0 = 跟随系统）</string>
+    <string name="title_icon_gap">最后一行图标与 Dock 的间距（dp）</string>
     <string name="title_dock_gap">Dock 距屏幕底部（dp）</string>
     <string name="title_extra_down">额外下移 Dock（dp）</string>
     <string name="title_dump">输出诊断视图树到日志</string>

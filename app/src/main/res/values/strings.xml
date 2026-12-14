@@ -4,6 +4,7 @@
     <string name="xposed_desc">Hide the MIUI launcher page indicator, dock the hotseat to the bottom and fill the grid rows.</string>
     <string name="title_hide_indicator">Hide page indicator</string>
     <string name="title_row_count">Home grid rows (0 = system default)</string>
+    <string name="title_icon_gap">Gap between last icon row and dock (dp)</string>
     <string name="title_dock_gap">Dock bottom gap (dp)</string>
     <string name="title_extra_down">Extra dock offset (dp)</string>
     <string name="title_dump">Dump diagnostic tree to log</string>
