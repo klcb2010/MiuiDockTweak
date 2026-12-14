@@ -19,9 +19,10 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
  * 目标效果：
  *  1) 不显示页面指示器（Workspace 底部的分页指示条）
  *  2) Dock 栏贴近屏幕底部
+ *  3) 桌面图标行数可调（默认 7 行），把 Dock 上方空出的高度吃满
  *
- * 实现方式：改写 GridSizeCalRules 里的三个尺寸计算入口（只影响桌面网格布局计算），
- * 再把 LauncherIndicator 设为 GONE。不改任何原有业务逻辑。
+ * 只改写 GridSizeCalRules / PhoneDeviceRules 的尺寸计算入口与 LauncherIndicator 的可见性，
+ * 不替换任何视图层级、不修改资源。
  */
 public class HookEntry implements IXposedHookLoadPackage {
 
@@ -32,12 +33,14 @@ public class HookEntry implements IXposedHookLoadPackage {
     private static final String PREFS_NAME = "config";
 
     private static final String CLS_GRID_RULES = "com.miui.home.common.gridconfig.GridSizeCalRules";
+    private static final String CLS_PHONE_RULES = "com.miui.home.common.gridconfig.PhoneDeviceRules";
     private static final String CLS_INDICATOR = "com.miui.home.launcher.pageindicators.LauncherIndicator";
     private static final String CLS_HOTSEATS = "com.miui.home.launcher.hotseats.HotSeats";
 
     private static boolean sHideIndicator = true;
     private static int sGapPx = 0;
     private static int sExtraDownPx = 0;
+    private static int sRowCount = 7;
     private static boolean sDump = false;
 
     @Override
@@ -47,9 +50,10 @@ public class HookEntry implements IXposedHookLoadPackage {
         }
         loadPrefs();
         L("attach: hideIndicator=" + sHideIndicator + ", gapPx=" + sGapPx
-                + ", extraDownPx=" + sExtraDownPx + ", dump=" + sDump);
+                + ", extraDownPx=" + sExtraDownPx + ", rowCount=" + sRowCount + ", dump=" + sDump);
 
         hookGridSize(lpparam.classLoader);
+        hookRowCount(lpparam.classLoader);
         hookIndicatorView(lpparam.classLoader);
         hookHotSeats(lpparam.classLoader);
     }
@@ -61,6 +65,7 @@ public class HookEntry implements IXposedHookLoadPackage {
             sHideIndicator = sp.getBoolean("hide_indicator", true);
             int gapDp = sp.getInt("dock_gap_dp", 0);
             int extraDp = sp.getInt("extra_down_dp", 0);
+            sRowCount = sp.getInt("row_count", 7);
             sDump = sp.getBoolean("dump_log", false);
             float density = Resources.getSystem().getDisplayMetrics().density;
             sGapPx = Math.max(0, Math.round(gapDp * density));
@@ -91,6 +96,52 @@ public class HookEntry implements IXposedHookLoadPackage {
             L("hooked " + CLS_GRID_RULES + "." + method + " => " + value);
         } catch (Throwable t) {
             L("hook " + method + " failed: " + t);
+        }
+    }
+
+    /**
+     * 行数：固定行数布局（calGridSizeByFixedRows）与自动布局（calCellCountY*）两条路都接管。
+     */
+    private static void hookRowCount(ClassLoader cl) {
+        final int rows = sRowCount;
+        if (rows <= 0) {
+            return;
+        }
+        try {
+            XposedHelpers.findAndHookMethod(CLS_PHONE_RULES, cl, "calGridSizeByFixedRows",
+                    int.class, int.class, int.class, new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            param.args[1] = rows;
+                        }
+                    });
+            L("hooked calGridSizeByFixedRows -> rows=" + rows);
+        } catch (Throwable t) {
+            L("hook calGridSizeByFixedRows failed: " + t);
+        }
+        try {
+            XposedHelpers.findAndHookMethod(CLS_PHONE_RULES, cl, "calCellCountY",
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            param.setResult(rows);
+                        }
+                    });
+            L("hooked calCellCountY -> " + rows);
+        } catch (Throwable t) {
+            L("hook calCellCountY failed: " + t);
+        }
+        try {
+            XposedHelpers.findAndHookMethod(CLS_PHONE_RULES, cl, "calCellCountYWithVariableValues",
+                    int.class, int.class, new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            param.setResult(rows);
+                        }
+                    });
+            L("hooked calCellCountYWithVariableValues -> " + rows);
+        } catch (Throwable t) {
+            L("hook calCellCountYWithVariableValues failed: " + t);
         }
     }
 

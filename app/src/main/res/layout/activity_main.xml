@@ -19,6 +19,19 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
+            android:text="@string/title_row_count" />
+
+        <EditText
+            android:id="@+id/et_rows"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="number"
+            android:text="7" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
             android:text="@string/title_dock_gap" />
 
         <EditText
@@ -46,7 +59,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:text="输出诊断日志（LSPosed 日志 / logcat）" />
+            android:text="@string/title_dump" />
 
         <Button
             android:id="@+id/btn_save"
