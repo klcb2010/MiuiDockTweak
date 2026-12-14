@@ -60,10 +60,11 @@ public class MainActivity extends Activity {
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        String r = execRoot(writeConfCmd(b64), true);
-                        if (!r.contains("ok")) {
-                            r = r + " ;; retry-normal ;; " + execRoot(writeConfCmd(b64), false);
+                        String r0 = execRoot(writeConfCmd(b64), true);
+                        if (!r0.contains("ok")) {
+                            r0 = r0 + " ;; retry-normal ;; " + execRoot(writeConfCmd(b64), false);
                         }
+                        final String r = r0;
                         writeUiLog("save: " + r.replace('\n', '|'));
                         runOnUiThread(new Runnable() {
                             @Override
