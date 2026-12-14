@@ -11,15 +11,20 @@ import android.widget.EditText;
 import android.widget.Switch;
 import android.widget.Toast;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+
 public class MainActivity extends Activity {
 
     private static final String PREFS_NAME = "config";
+    private static final String LAUNCHER_PKG = "com.miui.home";
 
     private Switch swHideIndicator;
     private EditText etRows;
     private EditText etGap;
     private EditText etExtra;
     private CheckBox cbDump;
+    private Button btnRestart;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -32,6 +37,7 @@ public class MainActivity extends Activity {
         etExtra = findViewById(R.id.et_extra);
         cbDump = findViewById(R.id.cb_dump);
         Button save = findViewById(R.id.btn_save);
+        btnRestart = findViewById(R.id.btn_restart);
 
         final SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         swHideIndicator.setChecked(sp.getBoolean("hide_indicator", true));
@@ -43,16 +49,85 @@ public class MainActivity extends Activity {
         save.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                sp.edit()
-                        .putBoolean("hide_indicator", swHideIndicator.isChecked())
-                        .putInt("row_count", parse(etRows))
-                        .putInt("dock_gap_dp", parse(etGap))
-                        .putInt("extra_down_dp", parse(etExtra))
-                        .putBoolean("dump_log", cbDump.isChecked())
-                        .commit();
+                savePrefs(sp);
                 Toast.makeText(MainActivity.this, R.string.hint_saved, Toast.LENGTH_LONG).show();
             }
         });
+
+        btnRestart.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                savePrefs(sp);
+                restartLauncher();
+            }
+        });
+    }
+
+    private void savePrefs(SharedPreferences sp) {
+        sp.edit()
+                .putBoolean("hide_indicator", swHideIndicator.isChecked())
+                .putInt("row_count", parse(etRows))
+                .putInt("dock_gap_dp", parse(etGap))
+                .putInt("extra_down_dp", parse(etExtra))
+                .putBoolean("dump_log", cbDump.isChecked())
+                .commit();
+    }
+
+    private void restartLauncher() {
+        btnRestart.setEnabled(false);
+        Toast.makeText(this, "正在重启桌面…", Toast.LENGTH_SHORT).show();
+        // 先 kill 掉桌面进程，再拉起默认桌面；首次执行会弹 root 授权
+        final String cmd = "pid=$(pidof " + LAUNCHER_PKG + ");"
+                + "if [ -n \"$pid\" ]; then kill -9 $pid; fi;"
+                + "sleep 1;"
+                + "am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1;"
+                + "echo done";
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final String result = execRoot(cmd);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        btnRestart.setEnabled(true);
+                        boolean ok = result.contains("done");
+                        Toast.makeText(MainActivity.this,
+                                ok ? "桌面已重启" : ("重启失败：\n" + trim(result)),
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private static String execRoot(String cmd) {
+        Process p = null;
+        try {
+            p = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
+            StringBuilder sb = new StringBuilder();
+            BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()));
+            String line;
+            while ((line = r.readLine()) != null) {
+                sb.append(line).append('\n');
+            }
+            r.close();
+            int code = p.waitFor();
+            return "exit=" + code + "\n" + sb.toString();
+        } catch (Throwable t) {
+            return "error: " + t;
+        } finally {
+            if (p != null) {
+                p.destroy();
+            }
+        }
+    }
+
+    private static String trim(String s) {
+        if (s == null) {
+            return "";
+        }
+        s = s.trim();
+        return s.length() > 300 ? s.substring(0, 300) : s;
     }
 
     private int parse(EditText et) {

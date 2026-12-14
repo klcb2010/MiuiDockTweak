@@ -8,7 +8,7 @@ LSPosed 模块，用于小米桌面（`com.miui.home`，HyperOS / MIUI）：
 1. 安装 APK。
 2. LSPosed → 模块 → 勾选 **桌面 Dock 微调** → 作用域只勾 **系统桌面**（`com.miui.home`）。
 3. 重启系统桌面：设置 → 应用 → 应用管理 → 系统桌面 → 强行停止。
-4. 打开模块图标调参数，改完再强行停止一次桌面。
+4. 打开模块图标调参数，点「重启桌面」（首次会弹 root 授权）即可生效，无需手动强停。
 
 ## 设置项
 
@@ -19,6 +19,7 @@ LSPosed 模块，用于小米桌面（`com.miui.home`，HyperOS / MIUI）：
 | Dock 距屏幕底部（dp） | 0 | Dock 底边到屏幕底边的间距，0 = 贴底 |
 | 额外下移 Dock（dp） | 0 | 个别机型 Dock 位置不跟随时用它整体下推 |
 | 输出诊断日志 | 关 | 打开后在 logcat（tag `MiuiDockTweak`）打印桌面 View 树 |
+| 重启桌面按钮 | - | 通过 root 执行 `pidof com.miui.home` → `kill -9` → `am start HOME` |
 
 ## 改动点（不改原有逻辑）
 
