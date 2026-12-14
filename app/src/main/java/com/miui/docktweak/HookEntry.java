@@ -253,6 +253,7 @@ public class HookEntry implements IXposedHookLoadPackage {
                                         hs.setTranslationY(sExtraDownPx);
                                         L("hotseat translated by " + sExtraDownPx + "px");
                                     }
+                                    startFallback(hs);
                                     if (sDump) {
                                         startDump(hs);
                                     }
@@ -264,6 +265,179 @@ public class HookEntry implements IXposedHookLoadPackage {
         } catch (Throwable t) {
             L("hook HotSeats failed: " + t);
         }
+    }
+
+    // ---- 兜底加固：主方案（改 GridSizeCalRules 字段）失效时，按实测几何下移 Workspace ----
+
+    /**
+     * 布局完成后测量「最后一行图标底边 → Dock 顶边」的实际距离，
+     * 若比设置的间距大，就把 Workspace 整体下移相同的差值。
+     * 幂等：每次都用 getBottom()/getLocationInWindow 的原始坐标计算，不会累积。
+     */
+    private static volatile boolean sFallbackArmed = false;
+
+    private static void startFallback(final View hotseat) {
+        if (sFallbackArmed) {
+            return;
+        }
+        sFallbackArmed = true;
+        try {
+            final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+            final View root = hotseat.getRootView();
+            if (root == null) {
+                return;
+            }
+            root.getViewTreeObserver().addOnGlobalLayoutListener(
+                    new ViewTreeObserver.OnGlobalLayoutListener() {
+                        private long last = 0;
+
+                        @Override
+                        public void onGlobalLayout() {
+                            long now = android.os.SystemClock.uptimeMillis();
+                            if (now - last < 250) {
+                                return;
+                            }
+                            last = now;
+                            try {
+                                applyFallback(hotseat);
+                            } catch (Throwable t) {
+                                L("fallback failed: " + t);
+                            }
+                        }
+                    });
+            // 启动后再补跑几次，覆盖首屏动画/布局抖动
+            handler.postDelayed(new Runnable() {
+                private int count = 0;
+
+                @Override
+                public void run() {
+                    try {
+                        applyFallback(hotseat);
+                    } catch (Throwable ignored) {
+                    }
+                    if (++count < 8) {
+                        handler.postDelayed(this, 600);
+                    }
+                }
+            }, 800);
+            L("fallback armed");
+        } catch (Throwable t) {
+            L("startFallback failed: " + t);
+        }
+    }
+
+    private static void applyFallback(View hotseat) {
+        if (hotseat == null || !hotseat.isAttachedToWindow()) {
+            return;
+        }
+        View ws = findWorkspace(hotseat);
+        if (ws == null) {
+            return;
+        }
+        int iconBottom = measureIconBottom(ws);
+        if (iconBottom <= 0) {
+            return;
+        }
+        int[] loc = new int[2];
+        ws.getLocationInWindow(loc);
+        // 扣掉当前 translationY，得到「未平移」的图标底边窗口坐标
+        float curTx = ws.getTranslationY();
+        int baseIconBottom = (int) (iconBottom + loc[1] - curTx);
+
+        int[] hloc = new int[2];
+        hotseat.getLocationInWindow(hloc);
+        int hotseatTop = (int) (hloc[1] - hotseat.getTranslationY());
+
+        int maxDown = Math.round(120 * density());
+        int desired = hotseatTop - baseIconBottom - sIconGapPx;
+        if (desired < 0) {
+            desired = 0;
+        }
+        if (desired > maxDown) {
+            desired = maxDown;
+        }
+        if (Math.abs(desired - curTx) >= 2) {
+            ws.setTranslationY(desired);
+            L("fallback: hotseatTop=" + hotseatTop + " iconBottom=" + baseIconBottom
+                    + " gap=" + (hotseatTop - baseIconBottom) + " -> ws.translationY=" + desired);
+        }
+    }
+
+    private static View findWorkspace(View hotseat) {
+        View root = hotseat.getRootView();
+        View found = findByNameContains(root, "Workspace", 0);
+        if (found != null) {
+            return found;
+        }
+        // 退化：Dock 的父容器里第一个子 View 通常就是 Workspace
+        if (hotseat.getParent() instanceof ViewGroup) {
+            ViewGroup p = (ViewGroup) hotseat.getParent();
+            if (p.getChildCount() > 0) {
+                View first = p.getChildAt(0);
+                if (first != hotseat) {
+                    return first;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static View findByNameContains(View v, String key, int depth) {
+        if (v == null || depth > 8) {
+            return null;
+        }
+        String name = v.getClass().getName();
+        if (name.contains(key) && v.getWidth() > 0 && v.getHeight() > 0) {
+            return v;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View r = findByNameContains(g.getChildAt(i), key, depth + 1);
+                if (r != null) {
+                    return r;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 在 Workspace 子树里找所有「一行以内高度的叶子/图标」的最大底边（相对 Workspace）。
+     */
+    private static int measureIconBottom(View ws) {
+        int wsH = ws.getHeight();
+        if (wsH <= 0) {
+            return -1;
+        }
+        int maxBottom = -1;
+        maxBottom = scanIcons(ws, wsH, 0, maxBottom);
+        return maxBottom;
+    }
+
+    private static int scanIcons(View v, int wsH, int depth, int maxBottom) {
+        if (v == null || depth > 10 || v.getVisibility() != View.VISIBLE) {
+            return maxBottom;
+        }
+        int h = v.getHeight();
+        if (h > 0 && h <= (int) (wsH * 0.25f)) {
+            boolean leafLike = !(v instanceof ViewGroup)
+                    || v.getClass().getName().contains("ShortcutIcon")
+                    || v.getClass().getName().contains("Icon");
+            if (leafLike) {
+                int bottom = v.getBottom();
+                if (bottom > maxBottom) {
+                    maxBottom = bottom;
+                }
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                maxBottom = scanIcons(g.getChildAt(i), wsH, depth + 1, maxBottom);
+            }
+        }
+        return maxBottom;
     }
 
     // ---- 诊断输出（默认关闭） ----------------------------------------------

@@ -32,7 +32,19 @@ LSPosed 模块，用于小米桌面（`com.miui.home`，HyperOS / MIUI）：
 | 同上 | `calCellCountY()` | 返回设置值 |
 | 同上 | `calCellCountYWithVariableValues(int,int)` | 返回设置值 |
 | `com.miui.home.launcher.pageindicators.LauncherIndicator` | `onAttachedToWindow()` | 设为 `GONE`，`onPreDraw` 里保持 |
-| `com.miui.home.launcher.hotseats.HotSeats` | `onAttachedToWindow()` | 仅在"额外下移"不为 0 时设 `translationY` |
+| `com.miui.home.launcher.hotseats.HotSeats` | `onAttachedToWindow()` | 仅在"额外下移"不为 0 时设 `translationY`；同时挂兜底校正 |
+
+### 兜底加固（抗升级）
+
+主方案依赖 `GridSizeCalRules` 的私有字段（`mCellHeight` / `mScreenHeight` / `mWorkspaceTopPadding` 等），
+桌面大版本升级后可能被 R8 改名。此时兜底会自动接管：
+
+- 监听根布局的 `OnGlobalLayout`（250ms 节流，另在启动后补跑 8 次）；
+- 在 `Workspace` 子树里找高度不超过 Workspace 25% 的图标叶子/`ShortcutIcon`，取最大底边；
+- 用窗口坐标算「图标底边 → Dock 顶边」的真实距离，与设置的间距比较；
+- 差值 > 2px 时对 `Workspace` 设 `translationY`（最多 120dp，幂等计算，不累积）。
+
+两条路互不冲突：主方案生效时实测间距已达标，兜底算出的差值为 0，不会动。
 
 尺寸链路（HyperOS 3 实测）：
 - Dock 位置：`HotSeats.onMeasure()` 把 `DeviceConfigs.getHotSeatsMarginBottom()` 写成 `layoutParams.bottomMargin`，
