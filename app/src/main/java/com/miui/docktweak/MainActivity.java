@@ -117,11 +117,14 @@ public class MainActivity extends Activity {
     }
 
     private static String writeConfCmd(String b64) {
-        String d = "/data/user/0/" + LAUNCHER_PKG + "/files";
-        return "mkdir -p " + d + "; "
+        String root = "/data/user/0/" + LAUNCHER_PKG;
+        String d = root + "/files";
+        return "OWN=$(stat -c '%u:%g' " + root + "); "
+                + "mkdir -p " + d + "; "
                 + "echo " + b64 + " | base64 -d > " + d + "/docktweak.conf; "
-                + "chmod 644 " + d + "/docktweak.conf; "
-                + "chown $(stat -c '%u:%g' " + d + ") " + d + "/docktweak.conf 2>/dev/null; "
+                + "chown -R $OWN " + d + "; "
+                + "chmod 700 " + d + "; chmod 644 " + d + "/docktweak.conf; "
+                + "restorecon -R " + d + " 2>/dev/null; "
                 + "echo '--ls--'; ls -la " + d + " 2>&1; "
                 + "echo '--cat--'; cat " + d + "/docktweak.conf 2>&1; "
                 + "echo '--end--'; echo ok";
