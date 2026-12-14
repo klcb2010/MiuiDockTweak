@@ -246,11 +246,16 @@ public class HookEntry implements IXposedHookLoadPackage {
         try {
             XposedHelpers.findAndHookMethod(CLS_HOTSEATS, cl, "onMeasure",
                     int.class, int.class, new XC_MethodHook() {
+                        private int n = 0;
+
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
                             View hs = (View) param.thisObject;
                             if (hs == null) {
                                 return;
+                            }
+                            if (sCtx == null) {
+                                sCtx = hs.getContext();
                             }
                             ViewGroup.LayoutParams lp = hs.getLayoutParams();
                             if (lp instanceof ViewGroup.MarginLayoutParams) {
@@ -265,6 +270,13 @@ public class HookEntry implements IXposedHookLoadPackage {
                                 hs.setTranslationY(ty);
                                 L("hotseat translationY = " + ty + " (gap=" + sGapPx
                                         + ", extraDown=" + sExtraDownPx + ")");
+                            }
+                            if (n++ < 12) {
+                                D("measure#" + n + " gap=" + sGapPx + " ty=" + hs.getTranslationY()
+                                        + " top=" + hs.getTop() + " h=" + hs.getHeight()
+                                        + " lp=" + lp.getClass().getSimpleName()
+                                        + " bm=" + (lp instanceof ViewGroup.MarginLayoutParams
+                                        ? ((ViewGroup.MarginLayoutParams) lp).bottomMargin : -1));
                             }
                         }
                     });
@@ -281,6 +293,14 @@ public class HookEntry implements IXposedHookLoadPackage {
                             if (hs == null) {
                                 return;
                             }
+                            sCtx = hs.getContext();
+                            D("=== attach: hide=" + sHideIndicator + " gapPx=" + sGapPx
+                                    + " extraDownPx=" + sExtraDownPx + " rowCount=" + sRowCount
+                                    + " iconGapPx=" + sIconGapPx + " primaryOk=" + sPrimaryOk);
+                            D("hotseat parent=" + (hs.getParent() != null ? hs.getParent().getClass().getName() : "null")
+                                    + " lp=" + hs.getLayoutParams().getClass().getName()
+                                    + " w=" + hs.getWidth() + " h=" + hs.getHeight());
+                            keepTranslation(hs);
                             hs.post(new Runnable() {
                                 @Override
                                 public void run() {
@@ -291,6 +311,32 @@ public class HookEntry implements IXposedHookLoadPackage {
                                     }
                                 }
                             });
+                            hs.postDelayed(new Runnable() {
+                                @Override
+                                public void run() {
+                                    try {
+                                        View ws = findWorkspace(hs);
+                                        int[] hl = new int[2];
+                                        hs.getLocationInWindow(hl);
+                                        if (ws != null) {
+                                            int[] wl = new int[2];
+                                            ws.getLocationInWindow(wl);
+                                            D("layout: screenH=" + hs.getRootView().getHeight()
+                                                    + " hotseat top=" + hl[1] + " h=" + hs.getHeight()
+                                                    + " ty=" + hs.getTranslationY()
+                                                    + " | ws top=" + wl[1] + " h=" + ws.getHeight()
+                                                    + " padT=" + ws.getPaddingTop() + " padB=" + ws.getPaddingBottom()
+                                                    + " ty=" + ws.getTranslationY()
+                                                    + " | iconBottom=" + measureIconBottom(ws));
+                                        } else {
+                                            D("layout: hotseat top=" + hl[1] + " h=" + hs.getHeight()
+                                                    + " ws=not-found");
+                                        }
+                                    } catch (Throwable t) {
+                                        L("diag layout failed: " + t);
+                                    }
+                                }
+                            }, 1500);
                         }
                     });
             L("hooked HotSeats.onAttachedToWindow");
@@ -302,11 +348,53 @@ public class HookEntry implements IXposedHookLoadPackage {
     // ---- 兜底加固：主方案（改 GridSizeCalRules 字段）失效时，按实测几何下移 Workspace ----
 
     /**
+     * Dock 的 translationY 每帧保活（仅当需要上移时介入，target=0 时完全不碰，避免干扰系统动画）。
+     */
+    private static void keepTranslation(final View hs) {
+        final float target = (float) (sExtraDownPx - sGapPx);
+        if (Math.abs(target) < 0.5f) {
+            return;
+        }
+        try {
+            hs.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+                @Override
+                public boolean onPreDraw() {
+                    if (Math.abs(hs.getTranslationY() - target) > 0.5f) {
+                        hs.setTranslationY(target);
+                    }
+                    return true;
+                }
+            });
+        } catch (Throwable t) {
+            L("keepTranslation failed: " + t);
+        }
+    }
+
+    /**
      * 布局完成后测量「最后一行图标底边 → Dock 顶边」的实际距离，
      * 若比设置的间距大，就把 Workspace 整体下移相同的差值。
      * 幂等：每次都用 getBottom()/getLocationInWindow 的原始坐标计算，不会累积。
      */
     private static volatile boolean sFallbackArmed = false;
+
+    /** 诊断用：把关键信息同时落到 /data/user/0/com.miui.home/files/docktweak.log（最多 300 行） */
+    private static android.content.Context sCtx;
+    private static volatile int sFileLines = 0;
+
+    private static void D(String msg) {
+        L(msg);
+        try {
+            if (sCtx == null || sFileLines > 300) {
+                return;
+            }
+            java.io.File f = new java.io.File(sCtx.getFilesDir(), "docktweak.log");
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(f, true);
+            fos.write((msg + "\n").getBytes("UTF-8"));
+            fos.close();
+            sFileLines++;
+        } catch (Throwable ignored) {
+        }
+    }
 
     private static void startFallback(final View hotseat) {
         if (sFallbackArmed) {
