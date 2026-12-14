@@ -257,12 +257,18 @@ public class HookEntry implements IXposedHookLoadPackage {
                                 ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
                                 if (mlp.bottomMargin != sGapPx) {
                                     mlp.bottomMargin = sGapPx;
-                                    L("hotseat bottomMargin forced = " + sGapPx);
                                 }
+                            }
+                            // Dock 的视觉位置直接由 translationY 控制（距屏幕底部的距离）
+                            float ty = (float) (sExtraDownPx - sGapPx);
+                            if (Math.abs(hs.getTranslationY() - ty) > 0.5f) {
+                                hs.setTranslationY(ty);
+                                L("hotseat translationY = " + ty + " (gap=" + sGapPx
+                                        + ", extraDown=" + sExtraDownPx + ")");
                             }
                         }
                     });
-            L("hooked HotSeats.onMeasure (bottomMargin)");
+            L("hooked HotSeats.onMeasure (bottomMargin + translationY)");
         } catch (Throwable t) {
             L("hook HotSeats.onMeasure failed: " + t);
         }
@@ -278,10 +284,7 @@ public class HookEntry implements IXposedHookLoadPackage {
                             hs.post(new Runnable() {
                                 @Override
                                 public void run() {
-                                    if (sExtraDownPx > 0) {
-                                        hs.setTranslationY(sExtraDownPx);
-                                        L("hotseat translated by " + sExtraDownPx + "px");
-                                    }
+                                    hs.setTranslationY((float) (sExtraDownPx - sGapPx));
                                     startFallback(hs);
                                     if (sDump) {
                                         startDump(hs);
