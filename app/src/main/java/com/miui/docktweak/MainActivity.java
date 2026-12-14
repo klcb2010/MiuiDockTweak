@@ -65,9 +65,8 @@ public class MainActivity extends Activity {
                             @Override
                             public void run() {
                                 boolean ok = r.contains("ok");
-                                Toast.makeText(MainActivity.this,
-                                        ok ? R.string.hint_saved : ("写入失败：\n" + trim(r)),
-                                        Toast.LENGTH_LONG).show();
+                                String msg = ok ? getString(R.string.hint_saved) : ("写入失败：\n" + trim(r));
+                                Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
                             }
                         });
                     }
