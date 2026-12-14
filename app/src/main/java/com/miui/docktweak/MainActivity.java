@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.util.Base64;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -13,11 +14,13 @@ import android.widget.Toast;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
 
     private static final String PREFS_NAME = "config";
     private static final String LAUNCHER_PKG = "com.miui.home";
+    private static final String CONF_PATH = "/data/user/0/com.miui.home/files/docktweak.conf";
 
     private Switch swHideIndicator;
     private EditText etRows;
@@ -53,7 +56,22 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 savePrefs(sp);
-                Toast.makeText(MainActivity.this, R.string.hint_saved, Toast.LENGTH_LONG).show();
+                final String b64 = confBase64();
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        final String r = execRoot(writeConfCmd(b64));
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                boolean ok = r.contains("ok");
+                                Toast.makeText(MainActivity.this,
+                                        ok ? R.string.hint_saved : ("写入失败：\n" + trim(r)),
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+                }).start();
             }
         });
 
@@ -77,10 +95,29 @@ public class MainActivity extends Activity {
                 .commit();
     }
 
+    private String confBase64() {
+        String conf = "hide_indicator=" + swHideIndicator.isChecked() + "\n"
+                + "row_count=" + parse(etRows) + "\n"
+                + "icon_gap_dp=" + parse(etIconGap) + "\n"
+                + "dock_gap_dp=" + parse(etGap) + "\n"
+                + "extra_down_dp=" + parse(etExtra) + "\n"
+                + "dump_log=" + cbDump.isChecked() + "\n";
+        return Base64.encodeToString(conf.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+    }
+
+    private static String writeConfCmd(String b64) {
+        return "D=/data/user/0/" + LAUNCHER_PKG + "/files; mkdir -p $D; "
+                + "echo " + b64 + " | base64 -d > $D/docktweak.conf; "
+                + "chown $(stat -c '%u:%g' $D) $D/docktweak.conf 2>/dev/null; "
+                + "chmod 644 $D/docktweak.conf; echo ok";
+    }
+
     private void restartLauncher() {
         btnRestart.setEnabled(false);
         Toast.makeText(this, "正在重启桌面…", Toast.LENGTH_SHORT).show();
-        final String cmd = "pid=$(pidof " + LAUNCHER_PKG + ");"
+        final String b64 = confBase64();
+        final String cmd = writeConfCmd(b64) + "; "
+                + "pid=$(pidof " + LAUNCHER_PKG + ");"
                 + "if [ -n \"$pid\" ]; then kill -9 $pid; fi;"
                 + "sleep 1;"
                 + "am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1;"
@@ -95,7 +132,7 @@ public class MainActivity extends Activity {
                         btnRestart.setEnabled(true);
                         boolean ok = result.contains("done");
                         Toast.makeText(MainActivity.this,
-                                ok ? "桌面已重启" : ("重启失败：\n" + trim(result)),
+                                ok ? "配置已写入，桌面已重启" : ("重启失败：\n" + trim(result)),
                                 Toast.LENGTH_LONG).show();
                     }
                 });

@@ -62,6 +62,11 @@ public class HookEntry implements IXposedHookLoadPackage {
     }
 
     private static void loadPrefs() {
+        // 1) 优先读 root 写入的配置文件（不依赖 LSPosed 的 XSharedPreferences 代理）
+        if (readConfFile()) {
+            return;
+        }
+        // 2) 回退到 XSharedPreferences
         try {
             XSharedPreferences sp = new XSharedPreferences(MODULE_PKG, PREFS_NAME);
             sp.reload();
@@ -71,12 +76,54 @@ public class HookEntry implements IXposedHookLoadPackage {
             int iconGapDp = sp.getInt("icon_gap_dp", 8);
             sRowCount = sp.getInt("row_count", 7);
             sDump = sp.getBoolean("dump_log", false);
-            float d = density();
-            sGapPx = Math.max(0, Math.round(gapDp * d));
-            sExtraDownPx = Math.max(0, Math.round(extraDp * d));
-            sIconGapPx = Math.max(0, Math.round(iconGapDp * d));
+            applyDp(gapDp, extraDp, iconGapDp);
+            L("prefs from XSharedPreferences");
         } catch (Throwable t) {
             L("loadPrefs failed: " + t);
+        }
+    }
+
+    private static void applyDp(int gapDp, int extraDp, int iconGapDp) {
+        float d = density();
+        sGapPx = Math.max(0, Math.round(gapDp * d));
+        sExtraDownPx = Math.max(0, Math.round(extraDp * d));
+        sIconGapPx = Math.max(0, Math.round(iconGapDp * d));
+    }
+
+    private static final String CONF_PRIMARY = "/data/user/0/com.miui.home/files/docktweak.conf";
+    private static final String CONF_FALLBACK = "/data/data/com.miui.home/files/docktweak.conf";
+
+    private static boolean readConfFile() {
+        try {
+            java.io.File f = new java.io.File(CONF_PRIMARY);
+            if (!f.exists()) {
+                f = new java.io.File(CONF_FALLBACK);
+            }
+            if (!f.exists()) {
+                return false;
+            }
+            java.util.Properties p = new java.util.Properties();
+            java.io.FileInputStream fis = new java.io.FileInputStream(f);
+            p.load(fis);
+            fis.close();
+            sHideIndicator = Boolean.parseBoolean(p.getProperty("hide_indicator", "true"));
+            sRowCount = intProp(p, "row_count", 7);
+            sDump = Boolean.parseBoolean(p.getProperty("dump_log", "false"));
+            applyDp(intProp(p, "dock_gap_dp", 0), intProp(p, "extra_down_dp", 0), intProp(p, "icon_gap_dp", 8));
+            L("prefs from file: hide=" + sHideIndicator + " rows=" + sRowCount + " dockGapPx=" + sGapPx
+                    + " iconGapPx=" + sIconGapPx + " extraPx=" + sExtraDownPx);
+            return true;
+        } catch (Throwable t) {
+            L("readConfFile failed: " + t);
+            return false;
+        }
+    }
+
+    private static int intProp(java.util.Properties p, String key, int def) {
+        try {
+            return Math.max(0, Integer.parseInt(p.getProperty(key, String.valueOf(def)).trim()));
+        } catch (Throwable t) {
+            return def;
         }
     }
 
