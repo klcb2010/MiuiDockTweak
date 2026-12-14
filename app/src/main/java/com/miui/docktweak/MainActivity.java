@@ -60,7 +60,10 @@ public class MainActivity extends Activity {
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        final String r = execRoot(writeConfCmd(b64));
+                        String r = execRoot(writeConfCmd(b64), true);
+                        if (!r.contains("ok")) {
+                            r = r + " ;; retry-normal ;; " + execRoot(writeConfCmd(b64), false);
+                        }
                         writeUiLog("save: " + r.replace('\n', '|'));
                         runOnUiThread(new Runnable() {
                             @Override
@@ -119,7 +122,8 @@ public class MainActivity extends Activity {
     private static String writeConfCmd(String b64) {
         String root = "/data/user/0/" + LAUNCHER_PKG;
         String d = root + "/files";
-        return "OWN=$(stat -c '%u:%g' " + root + "); "
+        return "echo '--root--'; ls -ld " + root + " 2>&1; stat -c '%u:%g' " + root + " 2>&1; "
+                + "OWN=$(stat -c '%u:%g' " + root + "); "
                 + "mkdir -p " + d + "; "
                 + "echo " + b64 + " | base64 -d > " + d + "/docktweak.conf; "
                 + "chown -R $OWN " + d + "; "
@@ -143,15 +147,20 @@ public class MainActivity extends Activity {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                final String result = execRoot(cmd);
-                writeUiLog("restart: " + result.replace('\n', '|'));
+                String result = execRoot(cmd, true);
+                if (!result.contains("done")) {
+                    result = result + " ;; retry-normal ;; " + execRoot(cmd, false);
+                }
+                final String result2 = result;
+                writeUiLog("restart: " + result2.replace('\n', '|'));
+                final String finalResult = result2;
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
                         btnRestart.setEnabled(true);
-                        boolean ok = result.contains("done");
+                        boolean ok = finalResult.contains("done");
                         Toast.makeText(MainActivity.this,
-                                ok ? "配置已写入，桌面已重启" : ("重启失败：\n" + trim(result)),
+                                ok ? "配置已写入，桌面已重启" : ("重启失败：\n" + trim(finalResult)),
                                 Toast.LENGTH_LONG).show();
                     }
                 });
@@ -159,10 +168,14 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private static String execRoot(String cmd) {
+    private static String execRoot(String cmd, boolean mountMaster) {
         Process p = null;
         try {
-            p = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
+            if (mountMaster) {
+                p = new ProcessBuilder("su", "-M", "-c", cmd).redirectErrorStream(true).start();
+            } else {
+                p = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
+            }
             StringBuilder sb = new StringBuilder();
             BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()));
             String line;
