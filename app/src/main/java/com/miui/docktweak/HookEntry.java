@@ -241,6 +241,31 @@ public class HookEntry implements IXposedHookLoadPackage {
     }
 
     private static void hookHotSeats(ClassLoader cl) {
+        // 直接接管 Dock 的底部外边距：onMeasure 里系统会重算 bottomMargin，这里在测量后再盖一次，
+        // 保证「Dock 距屏幕底部」这个设置一定落到布局上（不依赖 GridConfig 链路）。
+        try {
+            XposedHelpers.findAndHookMethod(CLS_HOTSEATS, cl, "onMeasure",
+                    int.class, int.class, new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            View hs = (View) param.thisObject;
+                            if (hs == null) {
+                                return;
+                            }
+                            ViewGroup.LayoutParams lp = hs.getLayoutParams();
+                            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                                ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
+                                if (mlp.bottomMargin != sGapPx) {
+                                    mlp.bottomMargin = sGapPx;
+                                    L("hotseat bottomMargin forced = " + sGapPx);
+                                }
+                            }
+                        }
+                    });
+            L("hooked HotSeats.onMeasure (bottomMargin)");
+        } catch (Throwable t) {
+            L("hook HotSeats.onMeasure failed: " + t);
+        }
         try {
             XposedHelpers.findAndHookMethod(CLS_HOTSEATS, cl, "onAttachedToWindow",
                     new XC_MethodHook() {
