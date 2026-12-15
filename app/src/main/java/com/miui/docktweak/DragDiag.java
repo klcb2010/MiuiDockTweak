@@ -46,6 +46,9 @@ final class DragDiag {
 
     private static String itemOf(Object dragObj) {
         try {
+            if (dragObj == null) {
+                return "nullDrag";
+            }
             Object info = XposedHelpers.callMethod(dragObj, "getDragInfo");
             if (info == null) {
                 return "null";
@@ -121,14 +124,22 @@ final class DragDiag {
         XposedHelpers.findAndHookMethod(dragCls, "findDropTarget",
                 int.class, int.class, int[].class,
                 new XC_MethodHook() {
+                    private int n = 0;
+
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
                         try {
                             Object r = param.getResult();
                             int[] c = (int[]) param.args[2];
-                            log("findDropTarget(" + param.args[0] + "," + param.args[1] + ") -> "
+                            int x = (int) param.args[0];
+                            int y = (int) param.args[1];
+                            log("findDropTarget(" + x + "," + y + ") -> "
                                     + (r == null ? "null" : r.getClass().getSimpleName())
                                     + " coords=" + (c == null ? "null" : (c[0] + "," + c[1])));
+                            if (y > 1900 && n < 25) {
+                                n++;
+                                log("targets@(" + x + "," + y + "): " + dumpTargets(param.thisObject, x, y));
+                            }
                         } catch (Throwable t) {
                             log("findDropTarget err " + t);
                         }
@@ -146,6 +157,55 @@ final class DragDiag {
                 }
             }
         });
+    }
+
+    private static String dumpTargets(Object dragController, int x, int y) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            List list = (List) XposedHelpers.getObjectField(dragController, "mDropTargets");
+            Object owner = XposedHelpers.getObjectField(dragController, "mDragViewOwner");
+            sb.append("size=").append(list == null ? -1 : list.size()).append(' ');
+            if (list == null) {
+                return sb.toString();
+            }
+            for (Object t : list) {
+                boolean en = false;
+                try {
+                    en = Boolean.TRUE.equals(XposedHelpers.callMethod(t, "isDropEnabled"));
+                } catch (Throwable ignored) {
+                }
+                View hv = null;
+                try {
+                    hv = (View) XposedHelpers.callMethod(t, "getHitView");
+                } catch (Throwable ignored) {
+                }
+                String info = t.getClass().getSimpleName() + "[en=" + en;
+                if (hv != null) {
+                    info += ",shown=" + hv.isShown();
+                    int[] loc = new int[2];
+                    try {
+                        Class<?> vu = XposedHelpers.findClass(
+                                "com.miui.home.common.utils.ViewUtils", hv.getClass().getClassLoader());
+                        Object sc = XposedHelpers.callStaticMethod(vu, "getLocationInParent",
+                                hv, owner, loc, false);
+                        info += ",loc=" + loc[0] + "," + loc[1] + ",sc=" + sc;
+                    } catch (Throwable e) {
+                        hv.getLocationInWindow(loc);
+                        info += ",locWin=" + loc[0] + "," + loc[1] + ",locErr=" + e.getClass().getSimpleName();
+                    }
+                    android.graphics.Rect rc = new android.graphics.Rect();
+                    hv.getHitRect(rc);
+                    info += ",hit=" + rc.toShortString() + ",wh=" + hv.getWidth() + "x" + hv.getHeight();
+                    info += ",in=" + (loc[0] <= x && x <= loc[0] + hv.getWidth()
+                            && loc[1] <= y && y <= loc[1] + hv.getHeight());
+                }
+                info += "]";
+                sb.append(info).append(' ');
+            }
+        } catch (Throwable e) {
+            sb.append("dumpErr=").append(e);
+        }
+        return sb.toString();
     }
 
     private static String callLauncherMenuState(Object dragController) {
