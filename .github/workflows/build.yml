@@ -118,5 +118,5 @@ jobs:
           tag_name: ci-${{ github.run_number }}
           name: MiuiDockTweak ci-${{ github.run_number }}
           body: |
-            自动构建（debug 签名）。适用 com.miui.home（HyperOS / MIUI 系统桌面）。
-          files: app/build/outputs/apk/debug/app-debug.apk
+            自动构建（固定 Keystore 正式签名）。适用 com.miui.home（HyperOS / MIUI 系统桌面）。
+          files: release/MiuiDockTweak-v2.23-release.apk
