@@ -307,6 +307,8 @@ public class HookEntry implements IXposedHookLoadPackage {
             XposedHelpers.findAndHookMethod("com.miui.home.launcher.Workspace", cl, "getHitRect",
                     android.graphics.Rect.class, new XC_MethodHook() {
                         private int n = 0;
+                        private int errN = 0;
+                        private int dbgN = 0;
 
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
@@ -314,16 +316,15 @@ public class HookEntry implements IXposedHookLoadPackage {
                                 View ws = (View) param.thisObject;
                                 Object launcher = XposedHelpers.getObjectField(ws, "mLauncher");
                                 if (launcher == null) {
+                                    if (dbgN++ < 5) L("getHitRect: mLauncher null");
                                     return;
                                 }
                                 Object hsObj = XposedHelpers.callMethod(launcher, "getHotSeats");
                                 if (!(hsObj instanceof View)) {
+                                    if (dbgN++ < 5) L("getHitRect: hsObj=" + hsObj);
                                     return;
                                 }
                                 View hs = (View) hsObj;
-                                if (!hs.isAttachedToWindow()) {
-                                    return;
-                                }
                                 android.graphics.Rect rect = (android.graphics.Rect) param.args[0];
                                 int[] wloc = new int[2];
                                 int[] hloc = new int[2];
@@ -331,13 +332,22 @@ public class HookEntry implements IXposedHookLoadPackage {
                                 hs.getLocationInWindow(hloc);
                                 int offset = wloc[1] - rect.top;
                                 int hsTopInParent = hloc[1] - offset;
-                                if (hsTopInParent > rect.top && rect.bottom > hsTopInParent) {
+                                if (dbgN++ < 5) {
+                                    L("getHitRect: rect=" + rect.toShortString() + " wlocY=" + wloc[1]
+                                            + " hlocY=" + hloc[1] + " offset=" + offset
+                                            + " hsTop=" + hsTopInParent + " attached=" + hs.isAttachedToWindow());
+                                }
+                                if (hs.isAttachedToWindow() && hsTopInParent > rect.top
+                                        && rect.bottom > hsTopInParent) {
                                     rect.bottom = hsTopInParent;
                                     if (n++ < 10) {
                                         L("Workspace.getHitRect clamped bottom -> " + hsTopInParent);
                                     }
                                 }
-                            } catch (Throwable ignored) {
+                            } catch (Throwable t) {
+                                if (errN++ < 5) {
+                                    L("getHitRect hook err: " + t);
+                                }
                             }
                         }
                     });
