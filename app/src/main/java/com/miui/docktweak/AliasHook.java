@@ -2,6 +2,8 @@ package com.miui.docktweak;
 
 import android.content.Context;
 import android.view.View;
+import android.widget.ImageView;
+import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,12 +30,7 @@ final class AliasHook {
     static void install(ClassLoader cl) {
         hookTitle(cl);
         hookMenu(cl);
-        try {
-            Class.forName("com.miui.docktweak.AliasMenuItem", false, cl);
-            dlog("installed, AliasMenuItem loadable");
-        } catch (Throwable t) {
-            dlog("installed, AliasMenuItem NOT loadable: " + t);
-        }
+        dlog("installed");
     }
 
     private static void dlog(String s) {
@@ -80,7 +77,7 @@ final class AliasHook {
         }
     }
 
-    /** 长按菜单注入：SystemShortcutMenu.bindMenu(List, ItemInfo, boolean) */
+    /** 长按菜单注入：SystemShortcutMenu.bindMenu(List, ItemInfo, boolean) 的 after 里占一个空闲的 pre-inflate 菜单项位 */
     private static void hookMenu(ClassLoader cl) {
         try {
             final Class<?> infoCls = XposedHelpers.findClass(CLS_ITEM_INFO, cl);
@@ -88,55 +85,54 @@ final class AliasHook {
             XposedHelpers.findAndHookMethod(menuCls, "bindMenu", List.class, infoCls, boolean.class,
                     new XC_MethodHook() {
                         @Override
-                        protected void beforeHookedMethod(MethodHookParam param) {
+                        protected void afterHookedMethod(MethodHookParam param) {
                             try {
                                 Object info = param.args[1];
                                 List list = (List) param.args[0];
-                                dlog("bindMenu: info=" + (info == null ? "null" : info.getClass().getSimpleName())
+                                dlog("bindMenu after: info=" + (info == null ? "null" : info.getClass().getSimpleName())
                                         + " isShortcut=" + (info != null && isShortcutInfo(info))
-                                        + " list=" + (list == null ? "null" : (list.size() + "/" + list.getClass().getSimpleName())));
-                                if (info == null || !isShortcutInfo(info)) {
+                                        + " list=" + (list == null ? "null" : list.size()));
+                                if (info == null || !isShortcutInfo(info) || list == null || list.isEmpty()) {
                                     return;
                                 }
                                 AliasUi.sLastItemInfo = info;
-                                if (list == null) {
+                                Object menu = param.thisObject;
+                                int vc = XposedHelpers.getIntField(menu, "mVisibleItemCount");
+                                List pre = (List) XposedHelpers.getObjectField(menu, "mPreInflateViews");
+                                dlog("layout: visibleCount=" + vc + " preSize=" + (pre == null ? -1 : pre.size()));
+                                if (pre == null || vc <= 0 || vc >= pre.size()) {
                                     return;
                                 }
-                                for (Object o : list) {
-                                    if (o instanceof AliasMenuItem) {
-                                        return;
-                                    }
+                                if (list.size() < 2) {
+                                    // 单条系统项走的是水平横条布局（mHorizontalPreInflateView），先不碰
+                                    dlog("single-item menu, skip");
+                                    return;
                                 }
-                                View menuView = (View) param.thisObject;
-                                Context ctx = menuView.getContext();
-                                AliasMenuItem item = new AliasMenuItem(ctx);
-                                try {
-                                    Object user = XposedHelpers.callMethod(info, "getUser");
-                                    if (user != null) {
-                                        XposedHelpers.callMethod(item, "setUserHandle", user);
-                                    }
-                                    Object cn = XposedHelpers.callMethod(info, "getComponentName");
-                                    if (cn != null) {
-                                        XposedHelpers.callMethod(item, "setComponentName", cn);
-                                    }
-                                } catch (Throwable ignored) {
+                                Object itemView = pre.get(vc);
+                                Context ctx = ((View) menu).getContext();
+                                Object title = XposedHelpers.getObjectField(itemView, "mTitle");
+                                if (title instanceof TextView) {
+                                    ((TextView) title).setText("备注名称");
                                 }
-                                try {
-                                    list.add(0, item);
-                                    dlog("bindMenu: added ok size=" + list.size());
-                                } catch (Throwable t) {
-                                    dlog("bindMenu: add failed " + t);
+                                Object icon = XposedHelpers.getObjectField(itemView, "mIcon");
+                                if (icon instanceof ImageView) {
                                     try {
-                                        List copy = new ArrayList(list);
-                                        copy.add(0, item);
-                                        param.args[0] = copy;
-                                        dlog("bindMenu: copied size=" + copy.size());
-                                    } catch (Throwable t2) {
-                                        dlog("bindMenu: copy failed " + t2);
+                                        ((ImageView) icon).setImageDrawable(
+                                                ctx.getDrawable(android.R.drawable.ic_menu_edit));
+                                    } catch (Throwable ignored) {
                                     }
                                 }
+                                ((View) itemView).setOnClickListener(new View.OnClickListener() {
+                                    @Override
+                                    public void onClick(View v) {
+                                        AliasUi.onClick(v);
+                                    }
+                                });
+                                XposedHelpers.setBooleanField(itemView, "mHasData", true);
+                                XposedHelpers.setIntField(menu, "mVisibleItemCount", vc + 1);
+                                dlog("alias view injected at slot " + vc);
                             } catch (Throwable t) {
-                                dlog("bindMenu err: " + t);
+                                dlog("bindMenu after err: " + t);
                             }
                         }
                     });
