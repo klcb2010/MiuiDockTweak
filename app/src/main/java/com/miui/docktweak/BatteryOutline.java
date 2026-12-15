@@ -222,9 +222,9 @@ final class BatteryOutline {
     private static int tintOf(Object d) {
         if (d instanceof Drawable) {
             try {
-                ColorStateList csl = ((Drawable) d).getTintList();
-                if (csl != null) {
-                    int c = csl.getDefaultColor();
+                Object csl = XposedHelpers.callMethod(d, "getTintList");
+                if (csl instanceof ColorStateList) {
+                    int c = ((ColorStateList) csl).getDefaultColor();
                     if ((c >>> 24) != 0) {
                         return c;
                     }
