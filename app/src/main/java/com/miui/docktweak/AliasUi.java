@@ -25,10 +25,6 @@ final class AliasUi {
 
     static void onClick(View v) {
         try {
-            try {
-                de.robv.android.xposed.XposedBridge.log("MiuiDockTweak Drag: alias menu clicked");
-            } catch (Throwable ignored) {
-            }
             final Context ctx = v.getContext();
             final Object info = findItemInfo(v);
             if (info == null) {

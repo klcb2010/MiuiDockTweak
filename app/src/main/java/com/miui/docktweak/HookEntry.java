@@ -64,7 +64,6 @@ public class HookEntry implements IXposedHookLoadPackage {
         hookWorkspaceHitRect(lpparam.classLoader);
         hookHotSeats(lpparam.classLoader);
         AliasHook.install(lpparam.classLoader);
-        DragDiag.install(lpparam.classLoader);
     }
 
     private static float density() {
@@ -380,18 +379,12 @@ public class HookEntry implements IXposedHookLoadPackage {
                             if (hs.getHeight() > 0) {
                                 sHotSeatsHeight = hs.getHeight();
                             }
-                            if (n++ < 15) {
+                            if (n++ < 12) {
                                 D("measure#" + n + " gap=" + sGapPx + " ty=" + hs.getTranslationY()
                                         + " top=" + hs.getTop() + " h=" + hs.getHeight()
                                         + " lp=" + lp.getClass().getSimpleName()
                                         + " bm=" + (lp instanceof ViewGroup.MarginLayoutParams
                                         ? ((ViewGroup.MarginLayoutParams) lp).bottomMargin : -1));
-                            } else if (hs.getTop() > 0 && hs.getTop() < 1800) {
-                                // 异常位置（Dock 跑到屏幕中部）也要记下来
-                                D("measure-ANOMALY top=" + hs.getTop() + " h=" + hs.getHeight()
-                                        + " ty=" + hs.getTranslationY()
-                                        + " parentH=" + (hs.getParent() instanceof View
-                                        ? ((View) hs.getParent()).getHeight() : -1));
                             }
                         }
                     });
