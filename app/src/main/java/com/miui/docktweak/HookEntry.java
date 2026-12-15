@@ -62,6 +62,7 @@ public class HookEntry implements IXposedHookLoadPackage {
         hookIndicatorView(lpparam.classLoader);
         hookHotSeats(lpparam.classLoader);
         AliasHook.install(lpparam.classLoader);
+        DragDiag.install(lpparam.classLoader);
     }
 
     private static float density() {
