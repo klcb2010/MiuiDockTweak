@@ -76,8 +76,41 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Configure release signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/signing.init.gradle" <<'GRADLE'
+          allprojects { project ->
+              project.plugins.withId('com.android.application') {
+                  def android = project.extensions.getByName('android')
+                  def ciSigning = android.signingConfigs.create('ciRelease')
+                  ciSigning.storeFile = new File(System.getenv('RUNNER_TEMP'), 'android-release.keystore')
+                  ciSigning.storePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                  ciSigning.keyAlias = System.getenv('ANDROID_KEY_ALIAS')
+                  ciSigning.keyPassword = System.getenv('ANDROID_KEY_PASSWORD')
+                  android.buildTypes.getByName('release').signingConfig = ciSigning
+              }
+          }
+          GRADLE
+
+      - name: Build signed release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle -I "$RUNNER_TEMP/signing.init.gradle" assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          mkdir -p release
+          cp "$APK" "release/MiuiDockTweak-v2.23-release.apk"
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
