@@ -22,6 +22,50 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # 签名预检必须在 Gradle 打包前完成；任何配置错误都会立即终止。
+      - name: Verify Android signing configuration
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::缺少必需的签名配置：${name}"
+              exit 1
+            fi
+          done
+
+          KEYSTORE_FILE="$RUNNER_TEMP/android-release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          if [[ ! -s "$KEYSTORE_FILE" ]]; then
+            echo "::error::Keystore 解码失败或文件为空"
+            exit 1
+          fi
+
+          # 验证 keystore 密码、别名及私钥条目。
+          keytool -list -keystore "$KEYSTORE_FILE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > "$RUNNER_TEMP/key-entry.txt"
+          if ! grep -q 'PrivateKeyEntry' "$RUNNER_TEMP/key-entry.txt"; then
+            echo "::error::指定别名不是 PrivateKeyEntry，不能用于 APK 签名"
+            exit 1
+          fi
+
+          # 用临时测试 JAR 实际执行一次签名，验证私钥密码；不接触项目产物。
+          mkdir -p "$RUNNER_TEMP/signing-check"
+          printf 'signing-preflight\n' > "$RUNNER_TEMP/signing-check/check.txt"
+          (cd "$RUNNER_TEMP/signing-check" && jar --create --file "$RUNNER_TEMP/signing-check.jar" check.txt)
+          jarsigner -keystore "$KEYSTORE_FILE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" -signedjar "$RUNNER_TEMP/signing-check-signed.jar" "$RUNNER_TEMP/signing-check.jar" "$ANDROID_KEY_ALIAS" > "$RUNNER_TEMP/jarsigner.log" 2>&1 || {
+            cat "$RUNNER_TEMP/jarsigner.log"
+            echo "::error::签名私钥密码或签名配置无效"
+            exit 1
+          }
+          jarsigner -verify "$RUNNER_TEMP/signing-check-signed.jar" > /dev/null
+          echo "签名预检通过：Keystore、密码、别名和私钥均有效。"
+
       - name: Accept licenses
         run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
 
