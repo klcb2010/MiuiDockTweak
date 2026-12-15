@@ -11,6 +11,8 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.View;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.lang.reflect.Field;
 import java.util.Collection;
 
@@ -129,6 +131,7 @@ final class BatteryOutline {
 
         boolean low = bool(field(v, "mLow", "low"));
         int color = resolveColor(v, low);
+        diag(v, level, low, color);
         if ((color >>> 24) == 0) {
             color = 0xFFFFFFFF;
         }
@@ -176,64 +179,71 @@ final class BatteryOutline {
         return true;
     }
 
-    private static int resolveColor(View v, boolean low) {
-        // 1) 最可靠：系统已经算好并写进 drawable tint 的颜色（会跟随状态栏深浅色 / 低电量色变化）
-        int c = tintOf(field(v, "mProgressClipDrawable"));
-        if (c == 0) {
-            c = tintOf(field(v, "mTintBgDrawable"));
-        }
-        if (c != 0) {
-            return c;
-        }
+    private static int sDiagCount = 0;
 
-        // 2) Hollow 类：它自己算好的文字画笔颜色
-        Object p = field(v, "hollowTextPaint");
-        if (p instanceof Paint) {
-            return ((Paint) p).getColor();
+    /** 前几次绘制把关键字段写进 SystemUI 的 files/docktweak_batt.log，便于排障。 */
+    private static void diag(View v, int level, boolean low, int color) {
+        if (sDiagCount >= 6) {
+            return;
         }
-
-        // 3) 直接问 DarkIconDispatcher（系统 tint 的权威来源）
-        Object areas = field(v, "mTintAreas", "tintAreas");
-        Object tintColor = field(v, "mTintColor", "tintColor");
-        if (areas instanceof Collection && tintColor instanceof Integer) {
-            try {
-                Class<?> did = XposedHelpers.findClass(
-                        "com.android.systemui.plugins.DarkIconDispatcher",
-                        v.getClass().getClassLoader());
-                Object t = XposedHelpers.callStaticMethod(did, "getTint", areas, v, tintColor);
-                if (t instanceof Integer && (Integer) t != 0) {
-                    return (Integer) t;
-                }
-            } catch (Throwable ignored) {
-                // fallthrough
+        sDiagCount++;
+        try {
+            Context ctx = v.getContext();
+            if (ctx == null) {
+                return;
             }
+            File f = new File(ctx.getFilesDir(), "docktweak_batt.log");
+            Object areas = field(v, "mTintAreas", "tintAreas");
+            int areaN = areas instanceof Collection ? ((Collection<?>) areas).size() : -1;
+            String msg = "cls=" + v.getClass().getSimpleName()
+                    + " lv=" + level + " low=" + low
+                    + " color=" + Integer.toHexString(color)
+                    + " di=" + field(v, "mDarkIntensity", "darkIntensity")
+                    + " areas=" + areaN
+                    + " mDark=" + field(v, "mDark", "dark")
+                    + " tintColor=" + field(v, "mTintColor", "tintColor")
+                    + " light=" + field(v, "mLightColor")
+                    + " dark=" + field(v, "mDarkColor")
+                    + " w=" + v.getWidth() + " h=" + v.getHeight()
+                    + " dir=" + ctx.getFilesDir() + "\n";
+            FileOutputStream fos = new FileOutputStream(f, true);
+            fos.write(msg.getBytes("UTF-8"));
+            fos.close();
+        } catch (Throwable ignored) {
         }
+    }
 
-        // 4) 低电量 / 兜底白色
+    private static int resolveColor(View v, boolean low) {
+        // 低电量：系统低电量色（红）
         if (low) {
             Object lc = field(v, "mBatteryLowColor", "batteryLowColor");
             if (lc instanceof Integer && (Integer) lc != 0) {
                 return (Integer) lc;
             }
         }
-        return 0xFFFFFFFF;
-    }
-
-    private static int tintOf(Object d) {
-        if (d instanceof Drawable) {
+        // 深/浅色判定：与系统自己决定「白图标 / 黑图标」完全同一套 ——
+        // DarkIconDispatcherExt.getDarkIntensity(areas, v, mDarkIntensity) > 0 即深色背景（白 icon）
+        float dark = 1f;
+        Object areas = field(v, "mTintAreas", "tintAreas");
+        Object diObj = field(v, "mDarkIntensity", "darkIntensity");
+        float di = diObj instanceof Float ? (Float) diObj : 1f;
+        if (areas instanceof Collection) {
             try {
-                Object csl = XposedHelpers.callMethod(d, "getTintList");
-                if (csl instanceof ColorStateList) {
-                    int c = ((ColorStateList) csl).getDefaultColor();
-                    if ((c >>> 24) != 0) {
-                        return c;
-                    }
+                Class<?> ext = XposedHelpers.findClass(
+                        "com.android.systemui.statusbar.DarkIconDispatcherExt",
+                        v.getClass().getClassLoader());
+                Object r = XposedHelpers.callStaticMethod(ext, "getDarkIntensity",
+                        areas, v, Float.valueOf(di));
+                if (r instanceof Float) {
+                    dark = (Float) r;
+                } else {
+                    dark = ((Collection<?>) areas).isEmpty() ? di : 0f;
                 }
-            } catch (Throwable ignored) {
-                // ignore
+            } catch (Throwable t) {
+                dark = ((Collection<?>) areas).isEmpty() ? di : 0f;
             }
         }
-        return 0;
+        return dark > 0f ? 0xFFFFFFFF : 0xFF000000;
     }
 
     private static Object field(Object o, String... names) {
