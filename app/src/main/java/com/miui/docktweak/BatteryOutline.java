@@ -144,7 +144,7 @@ final class BatteryOutline {
 
         // 长条胶囊：宽高比 2.18，整体高度不超过视图高度的 60%（比状态栏其它图标小一号）
         final float aspect = 2.18f;
-        float boxW = w * 0.86f;
+        float boxW = w * 0.80f;
         float boxH = boxW / aspect;
         float maxH = h * 0.60f;
         if (boxH > maxH) {
@@ -153,7 +153,8 @@ final class BatteryOutline {
         }
         float stroke = boxH * 0.10f;
         float radius = boxH * 0.48f;
-        float cx = w * 0.5f;
+        // 右侧仍贴近原来的位置，左侧多留空，和 WiFi 图标拉开距离
+        float cx = w * 0.93f - boxW * 0.5f;
         float cy = h * 0.5f;
         float left = cx - boxW * 0.5f + stroke * 0.5f;
         float right = cx + boxW * 0.5f - stroke * 0.5f;
