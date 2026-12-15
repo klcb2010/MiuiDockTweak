@@ -14,5 +14,7 @@
     <string name="hint_restart">Restart: Settings - Apps - Manage apps - System launcher - Force stop</string>
     <string-array name="xposed_scope">
         <item>com.miui.home</item>
+        <item>com.android.systemui</item>
     </string-array>
+    <string name="title_battery_outline">Battery icon: outline capsule (white border + number inside)</string>
 </resources>

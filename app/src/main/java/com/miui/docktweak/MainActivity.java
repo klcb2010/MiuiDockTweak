@@ -23,6 +23,7 @@ public class MainActivity extends Activity {
     private static final String CONF_PATH = "/data/user/0/com.miui.home/files/docktweak.conf";
 
     private Switch swHideIndicator;
+    private Switch swBattOutline;
     private EditText etRows;
     private EditText etIconGap;
     private EditText etGap;
@@ -36,6 +37,7 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         swHideIndicator = findViewById(R.id.sw_hide_indicator);
+        swBattOutline = findViewById(R.id.sw_batt_outline);
         etRows = findViewById(R.id.et_rows);
         etIconGap = findViewById(R.id.et_icon_gap);
         etGap = findViewById(R.id.et_gap);
@@ -51,6 +53,13 @@ public class MainActivity extends Activity {
         etGap.setText(String.valueOf(sp.getInt("dock_gap_dp", 0)));
         etExtra.setText(String.valueOf(sp.getInt("extra_down_dp", 0)));
         cbDump.setChecked(sp.getBoolean("dump_log", false));
+        boolean battOn = sp.getBoolean("battery_outline", false);
+        try {
+            battOn = android.provider.Settings.Global.getInt(getContentResolver(),
+                    "docktweak_batt_outline", battOn ? 1 : 0) != 0;
+        } catch (Throwable ignored) {
+        }
+        swBattOutline.setChecked(battOn);
 
         save.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -60,9 +69,10 @@ public class MainActivity extends Activity {
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        String r0 = execRoot(writeConfCmd(b64), true);
+                        final boolean battOutline = swBattOutline.isChecked();
+                        String r0 = execRoot(writeConfCmd(b64, battOutline), true);
                         if (!r0.contains("ok")) {
-                            r0 = r0 + " ;; retry-normal ;; " + execRoot(writeConfCmd(b64), false);
+                            r0 = r0 + " ;; retry-normal ;; " + execRoot(writeConfCmd(b64, battOutline), false);
                         }
                         final String r = r0;
                         writeUiLog("save: " + r.replace('\n', '|'));
@@ -96,6 +106,7 @@ public class MainActivity extends Activity {
                 .putInt("dock_gap_dp", parse(etGap))
                 .putInt("extra_down_dp", parse(etExtra))
                 .putBoolean("dump_log", cbDump.isChecked())
+                .putBoolean("battery_outline", swBattOutline.isChecked())
                 .commit();
     }
 
@@ -120,7 +131,7 @@ public class MainActivity extends Activity {
         return Base64.encodeToString(conf.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
     }
 
-    private static String writeConfCmd(String b64) {
+    private static String writeConfCmd(String b64, boolean battOutline) {
         String root = "/data/user/0/" + LAUNCHER_PKG;
         String d = root + "/files";
         return "echo '--root--'; ls -ld " + root + " 2>&1; stat -c '%u:%g' " + root + " 2>&1; "
@@ -130,6 +141,8 @@ public class MainActivity extends Activity {
                 + "chown -R $OWN " + d + "; "
                 + "chmod 700 " + d + "; chmod 644 " + d + "/docktweak.conf; "
                 + "restorecon -R " + d + " 2>/dev/null; "
+                + "settings put global docktweak_batt_outline " + (battOutline ? 1 : 0) + " 2>&1; "
+                + "echo '--batt--'; settings get global docktweak_batt_outline 2>&1; "
                 + "echo '--ls--'; ls -la " + d + " 2>&1; "
                 + "echo '--cat--'; cat " + d + "/docktweak.conf 2>&1; "
                 + "echo '--end--'; echo ok";
@@ -139,7 +152,7 @@ public class MainActivity extends Activity {
         btnRestart.setEnabled(false);
         Toast.makeText(this, "正在重启桌面…", Toast.LENGTH_SHORT).show();
         final String b64 = confBase64();
-        final String cmd = writeConfCmd(b64) + "; "
+        final String cmd = writeConfCmd(b64, swBattOutline.isChecked()) + "; "
                 + "pid=$(pidof " + LAUNCHER_PKG + ");"
                 + "if [ -n \"$pid\" ]; then kill -9 $pid; fi;"
                 + "sleep 1;"

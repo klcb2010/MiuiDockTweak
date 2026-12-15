@@ -15,6 +15,13 @@
             android:layout_height="wrap_content"
             android:text="@string/title_hide_indicator" />
 
+        <Switch
+            android:id="@+id/sw_batt_outline"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/title_battery_outline" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

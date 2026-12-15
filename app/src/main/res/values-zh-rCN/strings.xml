@@ -12,4 +12,5 @@
     <string name="btn_restart">重启桌面</string>
     <string name="hint_saved">已保存，需重启系统桌面生效</string>
     <string name="hint_restart">重启方法：设置 → 应用 → 应用管理 → 系统桌面 → 强行停止</string>
+    <string name="title_battery_outline">状态栏电池：描边胶囊（白色细边框＋内嵌数字）</string>
 </resources>

@@ -41,8 +41,14 @@ public class HookEntry implements IXposedHookLoadPackage {
     private static int sIconGapPx = 0;
     private static boolean sDump = false;
 
+    private static final String SYSUI_PKG = "com.android.systemui";
+
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
+        if (SYSUI_PKG.equals(lpparam.packageName)) {
+            BatteryOutline.install(lpparam.classLoader);
+            return;
+        }
         if (!LAUNCHER_PKG.equals(lpparam.packageName)) {
             return;
         }
