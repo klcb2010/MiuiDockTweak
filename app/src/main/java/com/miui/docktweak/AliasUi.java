@@ -47,6 +47,9 @@ final class AliasUi {
             final EditText et = new EditText(ctx);
             et.setSingleLine(true);
             et.setInputType(InputType.TYPE_CLASS_TEXT);
+            // 对话框是浅色底，而 launcher 主题的 EditText 文字色偏白，显式设成深色保证可读
+            et.setTextColor(0xFF202020);
+            et.setHintTextColor(0xFF909090);
             et.setHint(defTitle);
             if (cur != null) {
                 et.setText(cur);
