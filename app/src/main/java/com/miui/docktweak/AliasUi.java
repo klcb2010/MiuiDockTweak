@@ -51,9 +51,13 @@ final class AliasUi {
             et.setTextColor(0xFF202020);
             et.setHintTextColor(0xFF909090);
             et.setHint(defTitle);
-            if (cur != null) {
+            if (cur != null && !cur.isEmpty()) {
                 et.setText(cur);
                 et.setSelection(et.getText().length());
+            } else if (!defTitle.isEmpty()) {
+                // 预填充 App 自身名称，光标放末尾，方便直接删除后缀
+                et.setText(defTitle);
+                et.setSelection(defTitle.length());
             }
             int pad = (int) (ctx.getResources().getDisplayMetrics().density * 20);
             FrameLayout box = new FrameLayout(ctx);
