@@ -159,29 +159,93 @@ final class DragDiag {
         });
     }
 
+    private static String invokePub(Object obj, String name, Object... args) {
+        try {
+            Class<?>[] pts = new Class<?>[args.length];
+            for (int i = 0; i < args.length; i++) {
+                pts[i] = args[i] instanceof View ? View.class : args[i].getClass();
+            }
+            java.lang.reflect.Method m = obj.getClass().getMethod(name, pts);
+            Object r = m.invoke(obj, args);
+            return String.valueOf(r);
+        } catch (Throwable e) {
+            return "ERR:" + e;
+        }
+    }
+
     private static String dumpTargets(Object dragController, int x, int y) {
         StringBuilder sb = new StringBuilder();
         try {
+            // 环境信息：launcher / isFolderShow / folder cling / 当前拖拽对象
+            try {
+                ClassLoader cl = dragController.getClass().getClassLoader();
+                Class<?> appCls = XposedHelpers.findClass("com.miui.home.launcher.Application", cl);
+                Object launcher = XposedHelpers.callStaticMethod(appCls, "getLauncher");
+                String folderShow = launcher == null ? "null" : invokePub(launcher, "isFolderShow");
+                String folderOpened = launcher == null ? "null" : invokePub(launcher, "isFolderOpened");
+                String clingInfo = "?";
+                try {
+                    Object cling = XposedHelpers.getObjectField(launcher, "mFolderCling");
+                    if (cling == null) {
+                        clingInfo = "null";
+                    } else {
+                        Object v = invokePub(cling, "getView");
+                        clingInfo = "view=" + v;
+                    }
+                } catch (Throwable e) {
+                    clingInfo = "err=" + e;
+                }
+                Object dObj = XposedHelpers.callMethod(dragController, "getCurrentDragObject");
+                Object dView = dObj == null ? null : XposedHelpers.callMethod(dObj, "getDragView");
+                sb.append("[env folderShow=").append(folderShow)
+                        .append(",folderOpened=").append(folderOpened)
+                        .append(",cling=").append(clingInfo)
+                        .append(",dragView=").append(dView == null ? "null" : dView.getClass().getSimpleName())
+                        .append("] ");
+            } catch (Throwable e) {
+                sb.append("[envErr=").append(e).append("] ");
+            }
+            Object dObj2 = null;
+            try {
+                dObj2 = XposedHelpers.callMethod(dragController, "getCurrentDragObject");
+            } catch (Throwable ignored) {
+            }
+            Object dView2 = null;
+            try {
+                dView2 = dObj2 == null ? null : XposedHelpers.callMethod(dObj2, "getDragView");
+            } catch (Throwable ignored) {
+            }
+
             List list = (List) XposedHelpers.getObjectField(dragController, "mDropTargets");
             Object owner = XposedHelpers.getObjectField(dragController, "mDragViewOwner");
             sb.append("size=").append(list == null ? -1 : list.size()).append(' ');
             if (list == null) {
                 return sb.toString();
             }
-            for (Object t : list) {
-                boolean en = false;
+            // 按 findDropTarget 的遍历顺序（倒序）输出
+            for (int i = list.size() - 1; i >= 0; i--) {
+                Object t = list.get(i);
+                String en;
                 try {
-                    en = Boolean.TRUE.equals(XposedHelpers.callMethod(t, "isDropEnabled"));
-                } catch (Throwable ignored) {
+                    en = invokePub(t, "isDropEnabled");
+                } catch (Throwable e) {
+                    en = "ERR2:" + e;
                 }
                 View hv = null;
                 try {
                     hv = (View) XposedHelpers.callMethod(t, "getHitView");
                 } catch (Throwable ignored) {
                 }
-                String info = t.getClass().getSimpleName() + "[en=" + en;
+                String info = i + ":" + t.getClass().getSimpleName() + "[en=" + en;
                 if (hv != null) {
-                    info += ",shown=" + hv.isShown();
+                    String same = "?";
+                    if (dView2 != null) {
+                        same = invokePub(dView2, "isSameType", hv);
+                    }
+                    Object tag = hv.getTag();
+                    info += ",same=" + same
+                            + ",tag=" + (tag == null ? "null" : tag.getClass().getSimpleName())
+                            + ",shown=" + hv.isShown();
                     int[] loc = new int[2];
                     try {
                         Class<?> vu = XposedHelpers.findClass(
