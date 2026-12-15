@@ -28,6 +28,16 @@ final class AliasHook {
     static void install(ClassLoader cl) {
         hookTitle(cl);
         hookMenu(cl);
+        try {
+            Class.forName("com.miui.docktweak.AliasMenuItem", false, cl);
+            dlog("installed, AliasMenuItem loadable");
+        } catch (Throwable t) {
+            dlog("installed, AliasMenuItem NOT loadable: " + t);
+        }
+    }
+
+    private static void dlog(String s) {
+        XposedBridge.log("MiuiDockTweak Alias: " + s);
     }
 
     /** 图标标题绑定：ShortcutInfo.lambda$getFillShortcutIconConsumer$0(icon, launcher, drawable) */
@@ -64,8 +74,9 @@ final class AliasHook {
                             }
                         }
                     });
+            dlog("hookTitle ok");
         } catch (Throwable t) {
-            XposedBridge.log("MiuiDockTweak AliasHook: hookTitle failed: " + t);
+            dlog("hookTitle failed: " + t);
         }
     }
 
@@ -80,11 +91,14 @@ final class AliasHook {
                         protected void beforeHookedMethod(MethodHookParam param) {
                             try {
                                 Object info = param.args[1];
+                                List list = (List) param.args[0];
+                                dlog("bindMenu: info=" + (info == null ? "null" : info.getClass().getSimpleName())
+                                        + " isShortcut=" + (info != null && isShortcutInfo(info))
+                                        + " list=" + (list == null ? "null" : (list.size() + "/" + list.getClass().getSimpleName())));
                                 if (info == null || !isShortcutInfo(info)) {
                                     return;
                                 }
                                 AliasUi.sLastItemInfo = info;
-                                List list = (List) param.args[0];
                                 if (list == null) {
                                     return;
                                 }
@@ -109,17 +123,26 @@ final class AliasHook {
                                 }
                                 try {
                                     list.add(0, item);
+                                    dlog("bindMenu: added ok size=" + list.size());
                                 } catch (Throwable t) {
-                                    List copy = new ArrayList(list);
-                                    copy.add(0, item);
-                                    param.args[0] = copy;
+                                    dlog("bindMenu: add failed " + t);
+                                    try {
+                                        List copy = new ArrayList(list);
+                                        copy.add(0, item);
+                                        param.args[0] = copy;
+                                        dlog("bindMenu: copied size=" + copy.size());
+                                    } catch (Throwable t2) {
+                                        dlog("bindMenu: copy failed " + t2);
+                                    }
                                 }
-                            } catch (Throwable ignored) {
+                            } catch (Throwable t) {
+                                dlog("bindMenu err: " + t);
                             }
                         }
                     });
+            dlog("hookMenu ok");
         } catch (Throwable t) {
-            XposedBridge.log("MiuiDockTweak AliasHook: hookMenu failed: " + t);
+            dlog("hookMenu failed: " + t);
         }
     }
 
