@@ -152,7 +152,7 @@ final class BatteryOutline {
             boxW = boxH * aspect;
         }
         float stroke = boxH * 0.10f;
-        float radius = boxH * 0.30f;
+        float radius = boxH * 0.48f;
         float cx = w * 0.5f;
         float cy = h * 0.5f;
         float left = cx - boxW * 0.5f + stroke * 0.5f;
