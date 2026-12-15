@@ -142,14 +142,23 @@ final class BatteryOutline {
             return false;
         }
 
-        float stroke = h * 0.105f;
-        float radius = h * 0.34f;
-        float boxW = Math.min(w - stroke, h * 2.22f);
+        // 长条胶囊：宽高比 2.18，整体高度不超过视图高度的 60%（比状态栏其它图标小一号）
+        final float aspect = 2.18f;
+        float boxW = w * 0.86f;
+        float boxH = boxW / aspect;
+        float maxH = h * 0.60f;
+        if (boxH > maxH) {
+            boxH = maxH;
+            boxW = boxH * aspect;
+        }
+        float stroke = boxH * 0.10f;
+        float radius = boxH * 0.30f;
         float cx = w * 0.5f;
+        float cy = h * 0.5f;
         float left = cx - boxW * 0.5f + stroke * 0.5f;
         float right = cx + boxW * 0.5f - stroke * 0.5f;
-        float top = stroke * 0.5f;
-        float bottom = h - stroke * 0.5f;
+        float top = cy - boxH * 0.5f + stroke * 0.5f;
+        float bottom = cy + boxH * 0.5f - stroke * 0.5f;
 
         OUTLINE.setStyle(Paint.Style.STROKE);
         OUTLINE.setStrokeWidth(stroke);
@@ -162,10 +171,10 @@ final class BatteryOutline {
         TEXT.setTextAlign(Paint.Align.CENTER);
 
         float innerW = boxW - stroke * 2f;
-        float innerH = h - stroke * 2f;
-        float ts = innerH * 1.02f;
+        float innerH = boxH - stroke * 2f;
+        float ts = boxH * 0.96f;
         TEXT.setTextSize(ts);
-        float maxTextW = innerW * 0.80f;
+        float maxTextW = innerW * 0.78f;
         for (int i = 0; i < 8; i++) {
             if (TEXT.measureText(text) <= maxTextW) {
                 break;
@@ -174,7 +183,7 @@ final class BatteryOutline {
             TEXT.setTextSize(ts);
         }
         Paint.FontMetrics fm = TEXT.getFontMetrics();
-        float ty = h * 0.5f - (fm.ascent + fm.descent) * 0.5f;
+        float ty = cy - (fm.ascent + fm.descent) * 0.5f;
         canvas.drawText(text, cx, ty, TEXT);
         return true;
     }
@@ -243,7 +252,8 @@ final class BatteryOutline {
                 dark = ((Collection<?>) areas).isEmpty() ? di : 0f;
             }
         }
-        return dark > 0f ? 0xFFFFFFFF : 0xFF000000;
+        // 实测：getDarkIntensity>0 出现在浅色背景（应画黑图标），<=0 为深色背景（应画白图标）
+        return dark > 0f ? 0xFF000000 : 0xFFFFFFFF;
     }
 
     private static Object field(Object o, String... names) {
