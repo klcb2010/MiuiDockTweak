@@ -40,6 +40,7 @@ public class HookEntry implements IXposedHookLoadPackage {
     private static int sRowCount = 7;
     private static int sIconGapPx = 0;
     private static boolean sDump = false;
+    private static volatile int sHotSeatsHeight = 0;
 
     private static final String SYSUI_PKG = "com.android.systemui";
 
@@ -308,40 +309,28 @@ public class HookEntry implements IXposedHookLoadPackage {
                     android.graphics.Rect.class, new XC_MethodHook() {
                         private int n = 0;
                         private int errN = 0;
-                        private int dbgN = 0;
 
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
                             try {
                                 View ws = (View) param.thisObject;
-                                Object launcher = XposedHelpers.getObjectField(ws, "mLauncher");
-                                if (launcher == null) {
-                                    if (dbgN++ < 5) L("getHitRect: mLauncher null");
-                                    return;
-                                }
-                                Object hsObj = XposedHelpers.callMethod(launcher, "getHotSeats");
-                                if (!(hsObj instanceof View)) {
-                                    if (dbgN++ < 5) L("getHitRect: hsObj=" + hsObj);
-                                    return;
-                                }
-                                View hs = (View) hsObj;
                                 android.graphics.Rect rect = (android.graphics.Rect) param.args[0];
-                                int[] wloc = new int[2];
-                                int[] hloc = new int[2];
-                                ws.getLocationInWindow(wloc);
-                                hs.getLocationInWindow(hloc);
-                                int offset = wloc[1] - rect.top;
-                                int hsTopInParent = hloc[1] - offset;
-                                if (dbgN++ < 5) {
-                                    L("getHitRect: rect=" + rect.toShortString() + " wlocY=" + wloc[1]
-                                            + " hlocY=" + hloc[1] + " offset=" + offset
-                                            + " hsTop=" + hsTopInParent + " attached=" + hs.isAttachedToWindow());
+                                int hh = sHotSeatsHeight;
+                                if (hh <= 0) {
+                                    return;
                                 }
-                                if (hs.isAttachedToWindow() && hsTopInParent > rect.top
-                                        && rect.bottom > hsTopInParent) {
-                                    rect.bottom = hsTopInParent;
+                                View root = ws.getRootView();
+                                int rootH = root == null ? 0 : root.getHeight();
+                                if (rootH <= 0) {
+                                    return;
+                                }
+                                // HotSeats layout top = rootH - hh - bottomMargin(sGapPx)；再加 translationY(extra - gap)
+                                int hsTop = rootH - hh - sGapPx + (sExtraDownPx - sGapPx);
+                                if (hsTop > rect.top && rect.bottom > hsTop) {
+                                    rect.bottom = hsTop;
                                     if (n++ < 10) {
-                                        L("Workspace.getHitRect clamped bottom -> " + hsTopInParent);
+                                        L("Workspace.getHitRect clamped bottom -> " + hsTop
+                                                + " (hh=" + hh + ",rootH=" + rootH + ")");
                                     }
                                 }
                             } catch (Throwable t) {
@@ -387,6 +376,9 @@ public class HookEntry implements IXposedHookLoadPackage {
                                 hs.setTranslationY(ty);
                                 L("hotseat translationY = " + ty + " (gap=" + sGapPx
                                         + ", extraDown=" + sExtraDownPx + ")");
+                            }
+                            if (hs.getHeight() > 0) {
+                                sHotSeatsHeight = hs.getHeight();
                             }
                             if (n++ < 15) {
                                 D("measure#" + n + " gap=" + sGapPx + " ty=" + hs.getTranslationY()
