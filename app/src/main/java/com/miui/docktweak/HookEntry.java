@@ -60,6 +60,7 @@ public class HookEntry implements IXposedHookLoadPackage {
         hookRowCount(lpparam.classLoader);
         hookCellHeight(lpparam.classLoader);
         hookIndicatorView(lpparam.classLoader);
+        hookWorkspaceHitRect(lpparam.classLoader);
         hookHotSeats(lpparam.classLoader);
         AliasHook.install(lpparam.classLoader);
         DragDiag.install(lpparam.classLoader);
@@ -292,6 +293,57 @@ public class HookEntry implements IXposedHookLoadPackage {
             L("indicator hidden");
         } catch (Throwable t) {
             L("hide indicator failed: " + t);
+        }
+    }
+
+    /**
+     * 隐藏页面指示器时我们把 getWorkspaceIndicatorMarginBottom 改成了 0，导致 Workspace.mIndicatorMarginBottom=0，
+     * Workspace.getHitRect() 的底边不再扣掉 Dock 区域（原逻辑是 screenBottom - (hotseatMarginBottom+hotseatCellHeight)），
+     * 于是拖动落点查找 findDropTarget 会先命中全屏的 Workspace 而永远轮不到 Dock，图标被放进桌面格子。
+     * 这里把 Workspace 的命中矩形底边重新夹到 Dock 顶边，恢复系统原来的可放置区域。
+     */
+    private static void hookWorkspaceHitRect(ClassLoader cl) {
+        try {
+            XposedHelpers.findAndHookMethod("com.miui.home.launcher.Workspace", cl, "getHitRect",
+                    android.graphics.Rect.class, new XC_MethodHook() {
+                        private int n = 0;
+
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            try {
+                                View ws = (View) param.thisObject;
+                                Object launcher = XposedHelpers.getObjectField(ws, "mLauncher");
+                                if (launcher == null) {
+                                    return;
+                                }
+                                Object hsObj = XposedHelpers.callMethod(launcher, "getHotSeats");
+                                if (!(hsObj instanceof View)) {
+                                    return;
+                                }
+                                View hs = (View) hsObj;
+                                if (!hs.isAttachedToWindow()) {
+                                    return;
+                                }
+                                android.graphics.Rect rect = (android.graphics.Rect) param.args[0];
+                                int[] wloc = new int[2];
+                                int[] hloc = new int[2];
+                                ws.getLocationInWindow(wloc);
+                                hs.getLocationInWindow(hloc);
+                                int offset = wloc[1] - rect.top;
+                                int hsTopInParent = hloc[1] - offset;
+                                if (hsTopInParent > rect.top && rect.bottom > hsTopInParent) {
+                                    rect.bottom = hsTopInParent;
+                                    if (n++ < 10) {
+                                        L("Workspace.getHitRect clamped bottom -> " + hsTopInParent);
+                                    }
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+            L("hooked Workspace.getHitRect (clamp to dock top)");
+        } catch (Throwable t) {
+            L("hook Workspace.getHitRect failed: " + t);
         }
     }
 
