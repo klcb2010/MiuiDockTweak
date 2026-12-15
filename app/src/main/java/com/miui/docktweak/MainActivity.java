@@ -96,6 +96,39 @@ public class MainActivity extends Activity {
                 restartLauncher();
             }
         });
+
+        findViewById(R.id.btn_restart_sysui).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                restartSystemUi();
+            }
+        });
+    }
+
+    private void restartSystemUi() {
+        Toast.makeText(this, "正在重启系统界面…", Toast.LENGTH_SHORT).show();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String cmd = "pid=$(pidof com.android.systemui);"
+                        + "if [ -n \"$pid\" ]; then kill -9 $pid; fi; echo done";
+                String result = execRoot(cmd, true);
+                if (!result.contains("done")) {
+                    result = result + " ;; retry-normal ;; " + execRoot(cmd, false);
+                }
+                final String fr = result;
+                writeUiLog("restart-sysui: " + fr.replace('\n', '|'));
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        boolean ok = fr.contains("done");
+                        Toast.makeText(MainActivity.this,
+                                ok ? "系统界面已重启" : ("重启失败：\n" + trim(fr)),
+                                Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
+        }).start();
     }
 
     private void savePrefs(SharedPreferences sp) {

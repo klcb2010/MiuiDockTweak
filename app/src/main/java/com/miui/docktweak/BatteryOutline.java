@@ -1,11 +1,12 @@
 package com.miui.docktweak;
 
-import android.animation.ArgbEvaluator;
 import android.content.ContentResolver;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.View;
@@ -36,7 +37,6 @@ final class BatteryOutline {
 
     private static final Paint OUTLINE = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint TEXT = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-    private static final ArgbEvaluator EVALUATOR = new ArgbEvaluator();
 
     private static long sCheckedAt;
     private static boolean sEnabled;
@@ -177,47 +177,63 @@ final class BatteryOutline {
     }
 
     private static int resolveColor(View v, boolean low) {
+        // 1) 最可靠：系统已经算好并写进 drawable tint 的颜色（会跟随状态栏深浅色 / 低电量色变化）
+        int c = tintOf(field(v, "mProgressClipDrawable"));
+        if (c == 0) {
+            c = tintOf(field(v, "mTintBgDrawable"));
+        }
+        if (c != 0) {
+            return c;
+        }
+
+        // 2) Hollow 类：它自己算好的文字画笔颜色
+        Object p = field(v, "hollowTextPaint");
+        if (p instanceof Paint) {
+            return ((Paint) p).getColor();
+        }
+
+        // 3) 直接问 DarkIconDispatcher（系统 tint 的权威来源）
+        Object areas = field(v, "mTintAreas", "tintAreas");
+        Object tintColor = field(v, "mTintColor", "tintColor");
+        if (areas instanceof Collection && tintColor instanceof Integer) {
+            try {
+                Class<?> did = XposedHelpers.findClass(
+                        "com.android.systemui.plugins.DarkIconDispatcher",
+                        v.getClass().getClassLoader());
+                Object t = XposedHelpers.callStaticMethod(did, "getTint", areas, v, tintColor);
+                if (t instanceof Integer && (Integer) t != 0) {
+                    return (Integer) t;
+                }
+            } catch (Throwable ignored) {
+                // fallthrough
+            }
+        }
+
+        // 4) 低电量 / 兜底白色
         if (low) {
             Object lc = field(v, "mBatteryLowColor", "batteryLowColor");
             if (lc instanceof Integer && (Integer) lc != 0) {
                 return (Integer) lc;
             }
         }
-        Object di = field(v, "mDarkIntensity", "darkIntensity");
-        Object light = field(v, "mLightColor");
-        Object dark = field(v, "mDarkColor");
-        if (di instanceof Float && light instanceof Integer && dark instanceof Integer) {
-            Object areas = field(v, "mTintAreas", "tintAreas");
-            boolean inAreas = false;
-            if (areas instanceof Collection) {
-                try {
-                    Class<?> did = XposedHelpers.findClass(
-                            "com.android.systemui.plugins.DarkIconDispatcher",
-                            v.getClass().getClassLoader());
-                    Object b = XposedHelpers.callStaticMethod(did, "isInAreas", areas, v);
-                    inAreas = bool(b);
-                } catch (Throwable t) {
-                    inAreas = !((Collection<?>) areas).isEmpty();
-                }
-            }
-            if (inAreas) {
-                try {
-                    Object c = EVALUATOR.evaluate((Float) di,
-                            Integer.valueOf((Integer) light),
-                            Integer.valueOf((Integer) dark));
-                    return (Integer) c;
-                } catch (Throwable ignored) {
-                    // fallthrough
-                }
-            }
-            return (Integer) light;
-        }
-        // Hollow 类：直接用它已经设置好的数字画笔颜色
-        Object p = field(v, "hollowTextPaint", "textPaint");
-        if (p instanceof Paint) {
-            return ((Paint) p).getColor();
-        }
         return 0xFFFFFFFF;
+    }
+
+    private static int tintOf(Object d) {
+        if (d instanceof Drawable) {
+            try {
+                ColorStateList csl = ((Drawable) d).getTintList();
+                if (csl != null) {
+                    int c = csl.getDefaultColor();
+                    if ((c >>> 24) != 0) {
+                        return c;
+                    }
+                }
+            } catch (Throwable ignored) {
+                // ignore
+            }
+        }
+        return 0;
     }
 
     private static Object field(Object o, String... names) {
