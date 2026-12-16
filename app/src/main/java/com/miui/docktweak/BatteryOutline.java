@@ -120,12 +120,10 @@ final class BatteryOutline {
             level = 100;
         }
 
-        boolean charging = bool(field(v, "mCharging", "charging"))
-                || bool(field(v, "mQuickCharging", "quickCharging"));
         boolean powerSave = bool(field(v, "mPowerSave", "powerSave"));
         boolean performance = bool(field(v, "mPerformanceMode", "performanceMode"));
-        if (charging || powerSave || performance) {
-            // 充电 / 省电 / 性能模式保持系统原样
+        if (powerSave || performance) {
+            // 省电 / 性能模式保持系统原样；充电状态也使用自定义电池图标
             return false;
         }
 
