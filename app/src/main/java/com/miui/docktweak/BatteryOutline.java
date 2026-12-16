@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
@@ -26,7 +27,7 @@ import de.robv.android.xposed.XposedHelpers;
  * 开关来自 Settings.Global 的 "docktweak_batt_outline"（模块 UI 用 root 的
  * `settings put global` 写入），hook 侧每 1 秒刷新一次，无需重启系统界面。
  *
- * 只接管「正常状态」（非充电、非省电、非性能模式）的绘制，其余状态交回系统原绘制。
+ * 开启后始终使用自定义胶囊；充电时在胶囊内同时显示电量数字和闪电标识。
  */
 final class BatteryOutline {
 
@@ -39,6 +40,8 @@ final class BatteryOutline {
 
     private static final Paint OUTLINE = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint TEXT = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    private static final Paint BOLT = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final Path BOLT_PATH = new Path();
 
     private static long sCheckedAt;
     private static boolean sEnabled;
@@ -120,12 +123,9 @@ final class BatteryOutline {
             level = 100;
         }
 
-        boolean powerSave = bool(field(v, "mPowerSave", "powerSave"));
-        boolean performance = bool(field(v, "mPerformanceMode", "performanceMode"));
-        if (powerSave || performance) {
-            // 省电 / 性能模式保持系统原样；充电状态也使用自定义电池图标
-            return false;
-        }
+        // 所有状态统一使用自定义胶囊；充电标识绘制在胶囊内部。
+        boolean charging = bool(field(v, "mCharging", "charging"))
+                || bool(field(v, "mQuickCharging", "quickCharging"));
 
         boolean low = bool(field(v, "mLow", "low"));
         int color = resolveColor(v, low);
@@ -170,10 +170,10 @@ final class BatteryOutline {
         TEXT.setTextAlign(Paint.Align.CENTER);
 
         float innerW = boxW - stroke * 2f;
-        float innerH = boxH - stroke * 2f;
         float ts = boxH * 0.96f;
         TEXT.setTextSize(ts);
-        float maxTextW = innerW * 0.78f;
+        float textCx = charging ? cx - boxW * 0.13f : cx;
+        float maxTextW = innerW * (charging ? 0.60f : 0.78f);
         for (int i = 0; i < 8; i++) {
             if (TEXT.measureText(text) <= maxTextW) {
                 break;
@@ -183,7 +183,25 @@ final class BatteryOutline {
         }
         Paint.FontMetrics fm = TEXT.getFontMetrics();
         float ty = cy - (fm.ascent + fm.descent) * 0.5f;
-        canvas.drawText(text, cx, ty, TEXT);
+        canvas.drawText(text, textCx, ty, TEXT);
+
+        if (charging) {
+            // 闪电与数字并排放在胶囊内部，不再依赖系统原图标。
+            float boltCx = cx + boxW * 0.29f;
+            float halfW = boxH * 0.16f;
+            float halfH = boxH * 0.34f;
+            BOLT_PATH.reset();
+            BOLT_PATH.moveTo(boltCx + halfW * 0.18f, cy - halfH);
+            BOLT_PATH.lineTo(boltCx - halfW, cy + halfH * 0.02f);
+            BOLT_PATH.lineTo(boltCx - halfW * 0.08f, cy + halfH * 0.02f);
+            BOLT_PATH.lineTo(boltCx - halfW * 0.20f, cy + halfH);
+            BOLT_PATH.lineTo(boltCx + halfW, cy - halfH * 0.12f);
+            BOLT_PATH.lineTo(boltCx + halfW * 0.12f, cy - halfH * 0.12f);
+            BOLT_PATH.close();
+            BOLT.setStyle(Paint.Style.FILL);
+            BOLT.setColor(color);
+            canvas.drawPath(BOLT_PATH, BOLT);
+        }
         return true;
     }
 
