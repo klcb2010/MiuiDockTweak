@@ -11,11 +11,15 @@ import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.View;
+import android.view.ViewGroup;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.lang.reflect.Field;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -45,6 +49,11 @@ final class BatteryOutline {
 
     private static long sCheckedAt;
     private static boolean sEnabled;
+    private static final Map<View, Integer> sChargeIconDesiredVisibility =
+            Collections.synchronizedMap(new WeakHashMap<View, Integer>());
+    private static final ThreadLocal<Boolean> sInternalVisibilityChange =
+            new ThreadLocal<Boolean>();
+    private static boolean sVisibilityHookInstalled;
 
     private BatteryOutline() {
     }
@@ -55,8 +64,101 @@ final class BatteryOutline {
     }
 
     static void install(ClassLoader cl) {
+        hookExternalChargingIconVisibility();
         hook(cl, CLS_ICON);
         hook(cl, CLS_HOLLOW);
+    }
+
+    /**
+     * MIUI draws the charging bolt in a separate ImageView (resource name:
+     * battery_charge_image) next to the battery icon. Suppress only that view
+     * while the custom capsule is enabled; leave every other status icon alone.
+     */
+    private static void hookExternalChargingIconVisibility() {
+        if (sVisibilityHookInstalled) {
+            return;
+        }
+        try {
+            XposedHelpers.findAndHookMethod(View.class, "setVisibility", int.class,
+                    new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            if (Boolean.TRUE.equals(sInternalVisibilityChange.get())) {
+                                return;
+                            }
+                            View view = (View) param.thisObject;
+                            if (!isExternalChargingIcon(view)) {
+                                return;
+                            }
+                            if (isEnabled(view.getContext())) {
+                                int requested = (Integer) param.args[0];
+                                sChargeIconDesiredVisibility.put(view, requested);
+                                param.args[0] = View.GONE;
+                            } else {
+                                sChargeIconDesiredVisibility.remove(view);
+                            }
+                        }
+                    });
+            sVisibilityHookInstalled = true;
+            XposedBridge.log("MiuiDockTweak: hooked external battery charge icon visibility");
+        } catch (Throwable t) {
+            XposedBridge.log("MiuiDockTweak: external battery charge icon hook failed: " + t);
+        }
+    }
+
+    private static boolean isExternalChargingIcon(View view) {
+        if (view == null || view.getId() == View.NO_ID) {
+            return false;
+        }
+        try {
+            return "battery_charge_image".equals(
+                    view.getResources().getResourceEntryName(view.getId()));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void applyExternalChargingIconVisibility(View batteryView, boolean enabled) {
+        ViewGroup parent = batteryView.getParent() instanceof ViewGroup
+                ? (ViewGroup) batteryView.getParent() : null;
+        // battery_charge_image is a sibling of battery_image inside battery_icon_container.
+        for (int depth = 0; parent != null && depth < 3; depth++) {
+            findAndApplyChargeIcon(parent, enabled);
+            if (!(parent.getParent() instanceof ViewGroup)) {
+                break;
+            }
+            parent = (ViewGroup) parent.getParent();
+        }
+    }
+
+    private static void findAndApplyChargeIcon(ViewGroup group, boolean enabled) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (isExternalChargingIcon(child)) {
+                if (enabled) {
+                    if (!sChargeIconDesiredVisibility.containsKey(child)) {
+                        sChargeIconDesiredVisibility.put(child, child.getVisibility());
+                    }
+                    setVisibilityInternally(child, View.GONE);
+                } else {
+                    Integer desired = sChargeIconDesiredVisibility.remove(child);
+                    if (desired != null) {
+                        setVisibilityInternally(child, desired);
+                    }
+                }
+            } else if (child instanceof ViewGroup) {
+                findAndApplyChargeIcon((ViewGroup) child, enabled);
+            }
+        }
+    }
+
+    private static void setVisibilityInternally(View view, int visibility) {
+        try {
+            sInternalVisibilityChange.set(Boolean.TRUE);
+            view.setVisibility(visibility);
+        } finally {
+            sInternalVisibilityChange.remove();
+        }
     }
 
     private static void hook(ClassLoader cl, String clsName) {
@@ -108,7 +210,9 @@ final class BatteryOutline {
         if (v == null || canvas == null) {
             return false;
         }
-        if (!isEnabled(v.getContext())) {
+        boolean enabled = isEnabled(v.getContext());
+        applyExternalChargingIconVisibility(v, enabled);
+        if (!enabled) {
             return false;
         }
         Object levelObj = field(v, "mLevel", "level");
