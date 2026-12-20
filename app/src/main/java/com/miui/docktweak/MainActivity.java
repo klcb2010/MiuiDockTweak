@@ -165,20 +165,25 @@ public class MainActivity extends Activity {
     }
 
     private static String writeConfCmd(String b64, boolean battOutline) {
-        String root = "/data/user/0/" + LAUNCHER_PKG;
-        String d = root + "/files";
-        return "echo '--root--'; ls -ld " + root + " 2>&1; stat -c '%u:%g' " + root + " 2>&1; "
-                + "OWN=$(stat -c '%u:%g' " + root + "); "
-                + "mkdir -p " + d + "; "
-                + "echo " + b64 + " | base64 -d > " + d + "/docktweak.conf; "
-                + "chown -R $OWN " + d + "; "
-                + "chmod 700 " + d + "; chmod 644 " + d + "/docktweak.conf; "
-                + "restorecon -R " + d + " 2>/dev/null; "
-                + "settings put global docktweak_batt_outline " + (battOutline ? 1 : 0) + " 2>&1; "
-                + "echo '--batt--'; settings get global docktweak_batt_outline 2>&1; "
-                + "echo '--ls--'; ls -la " + d + " 2>&1; "
-                + "echo '--cat--'; cat " + d + "/docktweak.conf 2>&1; "
-                + "echo '--end--'; echo ok";
+        StringBuilder sb = new StringBuilder();
+        sb.append("echo '--root--'; ");
+        for (String root : new String[]{"/data/user_de/0/" + LAUNCHER_PKG, "/data/user/0/" + LAUNCHER_PKG}) {
+            String d = root + "/files";
+            sb.append("if [ -d ").append(root).append(" ]; then ")
+                    .append("OWN=$(stat -c '%u:%g' ").append(root).append("); ")
+                    .append("mkdir -p ").append(d).append("; ")
+                    .append("echo ").append(b64).append(" | base64 -d > ").append(d).append("/docktweak.conf; ")
+                    .append("chown -R $OWN ").append(d).append("; ")
+                    .append("chmod 700 ").append(d).append("; chmod 644 ").append(d).append("/docktweak.conf; ")
+                    .append("restorecon -R ").append(d).append(" 2>/dev/null; ")
+                    .append("echo '--ls--'; ls -la ").append(d).append(" 2>&1; ")
+                    .append("fi; ");
+        }
+        sb.append("settings put global docktweak_batt_outline ").append(battOutline ? 1 : 0).append(" 2>&1; ")
+                .append("echo '--batt--'; settings get global docktweak_batt_outline 2>&1; ")
+                .append("echo '--cat--'; cat ").append(CONF_PATH).append(" 2>&1; ")
+                .append("echo '--end--'; echo ok");
+        return sb.toString();
     }
 
     private void restartLauncher() {

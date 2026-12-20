@@ -99,16 +99,23 @@ public class HookEntry implements IXposedHookLoadPackage {
         sIconGapPx = Math.max(0, Math.round(iconGapDp * d));
     }
 
+    private static final String CONF_DEVICE = "/data/user_de/0/com.miui.home/files/docktweak.conf";
     private static final String CONF_PRIMARY = "/data/user/0/com.miui.home/files/docktweak.conf";
     private static final String CONF_FALLBACK = "/data/data/com.miui.home/files/docktweak.conf";
 
     private static boolean readConfFile() {
         try {
-            java.io.File f = new java.io.File(CONF_PRIMARY);
-            if (!f.exists()) {
-                f = new java.io.File(CONF_FALLBACK);
+            java.io.File f = null;
+            String used = null;
+            for (String p : new String[]{CONF_DEVICE, CONF_PRIMARY, CONF_FALLBACK}) {
+                java.io.File c = new java.io.File(p);
+                if (c.exists()) {
+                    f = c;
+                    used = p;
+                    break;
+                }
             }
-            if (!f.exists()) {
+            if (f == null) {
                 return false;
             }
             java.util.Properties p = new java.util.Properties();
@@ -119,7 +126,7 @@ public class HookEntry implements IXposedHookLoadPackage {
             sRowCount = intProp(p, "row_count", 7);
             sDump = Boolean.parseBoolean(p.getProperty("dump_log", "false"));
             applyDp(intProp(p, "dock_gap_dp", 0), intProp(p, "extra_down_dp", 0), intProp(p, "icon_gap_dp", 8));
-            L("prefs from file: hide=" + sHideIndicator + " rows=" + sRowCount + " dockGapPx=" + sGapPx
+            L("prefs from file(" + used + "): hide=" + sHideIndicator + " rows=" + sRowCount + " dockGapPx=" + sGapPx
                     + " iconGapPx=" + sIconGapPx + " extraPx=" + sExtraDownPx);
             return true;
         } catch (Throwable t) {
