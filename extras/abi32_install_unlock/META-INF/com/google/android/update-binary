@@ -1,0 +1,21 @@
+#!/system/bin/sh
+# KernelSU / Magisk 模块安装脚本
+OUTFD=$2
+ZIPFILE=$3
+MODID=abi32_install_unlock
+mount /data 2>/dev/null
+rm -rf "/data/adb/modules/$MODID"
+mkdir -p "/data/adb/modules/$MODID"
+unzip -o "$ZIPFILE" 'module.prop' 'post-fs-data.sh' 'service.sh' 'uninstall.sh' -d "/data/adb/modules/$MODID" >/dev/null
+chmod 0755 "/data/adb/modules/$MODID"/*.sh
+RP=""
+for p in /data/adb/ksu/bin/resetprop /data/adb/magisk/resetprop; do
+    if [ -x "$p" ]; then RP="$p"; break; fi
+done
+if [ -n "$RP" ]; then
+    "$RP" persist.sys.force_32bit_install true
+else
+    setprop persist.sys.force_32bit_install true
+fi
+echo "abi32_install_unlock installed"
+echo "persist.sys.force_32bit_install=$(getprop persist.sys.force_32bit_install)"
