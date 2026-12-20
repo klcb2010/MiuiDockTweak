@@ -124,6 +124,7 @@ final class AliasIcon {
             d.setColorFilter(color, PorterDuff.Mode.SRC_IN);
             return d;
         } catch (Throwable t) {
+            android.util.Log.e("MiuiDockTweak", "AliasIcon create failed", t);
             return null;
         }
     }

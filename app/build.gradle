@@ -10,8 +10,8 @@ android {
         applicationId 'com.miui.docktweak'
         minSdk 26
         targetSdk 34
-        versionCode 34
-        versionName '2.24'
+        versionCode 35
+        versionName '2.25'
     }
 
     buildTypes {

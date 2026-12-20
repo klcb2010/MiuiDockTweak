@@ -118,9 +118,20 @@ final class AliasHook {
                                 Object icon = XposedHelpers.getObjectField(itemView, "mIcon");
                                 if (icon instanceof ImageView) {
                                     try {
-                                        ((ImageView) icon).setImageDrawable(
-                                                ctx.getDrawable(android.R.drawable.ic_menu_edit));
-                                    } catch (Throwable ignored) {
+                                        int iconColor = title instanceof TextView
+                                                ? ((TextView) title).getCurrentTextColor()
+                                                : 0xFF000000;
+                                        Drawable d = AliasIcon.create(ctx, iconColor);
+                                        if (d != null) {
+                                            ((ImageView) icon).setImageDrawable(d);
+                                            dlog("icon: custom ok color=" + Integer.toHexString(iconColor));
+                                        } else {
+                                            ((ImageView) icon).setImageDrawable(
+                                                    ctx.getDrawable(android.R.drawable.ic_menu_edit));
+                                            dlog("icon: custom null, fallback");
+                                        }
+                                    } catch (Throwable t) {
+                                        dlog("icon err: " + t);
                                     }
                                 }
                                 ((View) itemView).setOnClickListener(new View.OnClickListener() {
