@@ -1,5 +1,6 @@
 package com.miui.docktweak;
 
+import android.content.res.Resources;
 import android.graphics.Rect;
 import android.view.View;
 import android.view.ViewGroup;
@@ -30,7 +31,9 @@ final class StatusBarIcons {
     private static final String CLS_ICON_CONTAINER =
             "com.android.systemui.statusbar.phone.NotificationIconContainer";
     private static final int ID_BAR_ROOT = 0x7f0b0b69;
+    private static final int ID_BAR_CONTENT = 0x7f0b0b6c;
     private static final int EXTRA_GAP_PX = 14;
+    private static final java.util.WeakHashMap<View, int[]> sBasePads = new java.util.WeakHashMap<>();
 
     private static final java.util.WeakHashMap<View, Integer> sBasePadEnd =
             new java.util.WeakHashMap<>();
@@ -48,6 +51,16 @@ final class StatusBarIcons {
                         widenLeftArea((View) param.thisObject);
                     } catch (Throwable t) {
                         log("widen err: " + t);
+                    }
+                }
+            });
+            XposedHelpers.findAndHookMethod(barCls, "updatePaddings", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        adjustEdgePadding((View) param.thisObject);
+                    } catch (Throwable t) {
+                        log("pad err: " + t);
                     }
                 }
             });
@@ -152,6 +165,7 @@ final class StatusBarIcons {
     }
 
     private static void widenLeftArea(View bar) {
+        adjustEdgePadding(bar);
         int type = XposedHelpers.getIntField(bar, "mCurrentStatusBarType");
         if (type != 1) {
             return;
@@ -188,6 +202,28 @@ final class StatusBarIcons {
         }
     }
 
+    private static void adjustEdgePadding(View bar) {
+        try {
+            View c = bar.findViewById(ID_BAR_CONTENT);
+            if (c == null) {
+                return;
+            }
+            int[] base = sBasePads.get(c);
+            if (base == null) {
+                base = new int[]{c.getPaddingStart(), c.getPaddingEnd()};
+                sBasePads.put(c, base);
+            }
+            int reduce = Math.max(16, Math.round(Resources.getSystem().getDisplayMetrics().density * 16f));
+            int ps = Math.max(0, base[0] - reduce);
+            int pe = Math.max(0, base[1] - reduce);
+            if (c.getPaddingStart() != ps || c.getPaddingEnd() != pe) {
+                c.setPaddingRelative(ps, c.getPaddingTop(), pe, c.getPaddingBottom());
+            }
+        } catch (Throwable t) {
+            log("adjustEdgePadding err: " + t);
+        }
+    }
+
     private static void applyGap(View v) {
         if (!isStatusBarContainer(v)) {
             return;
@@ -213,25 +249,49 @@ final class StatusBarIcons {
             return;
         }
         HashMap states = (HashMap) XposedHelpers.getObjectField(v, "mIconStates");
-        if (states != null) {
-            int n = v instanceof ViewGroup ? ((ViewGroup) v).getChildCount() : 0;
-            for (int i = 0; i < n; i++) {
-                View c = ((ViewGroup) v).getChildAt(i);
-                Object st = states.get(c);
-                if (st == null) {
-                    continue;
-                }
-                float x = XposedHelpers.getFloatField(st, "mXTranslation");
-                int cw = c.getWidth() > 0 ? c.getWidth() : c.getMeasuredWidth();
-                if (x + cw > holeL && x < holeR) {
-                    float nx = Math.max(x + cutW, holeR);
-                    XposedHelpers.callMethod(st, "setXTranslation", nx);
+        if (states == null) {
+            return;
+        }
+        int n = v instanceof ViewGroup ? ((ViewGroup) v).getChildCount() : 0;
+        float firstX = -1f;
+        int iconW = 0;
+        for (int i = 0; i < n; i++) {
+            View c = ((ViewGroup) v).getChildAt(i);
+            Object st = states.get(c);
+            if (st == null) {
+                continue;
+            }
+            float x = XposedHelpers.getFloatField(st, "mXTranslation");
+            int cw = c.getWidth() > 0 ? c.getWidth() : c.getMeasuredWidth();
+            if (cw > 0 && iconW == 0) {
+                iconW = cw;
+            }
+            if (x + cw > holeL && x < holeR) {
+                if (firstX < 0f || x < firstX) {
+                    firstX = x;
                 }
             }
         }
+        if (firstX < 0f) {
+            return;
+        }
+        // 统一位移量，保证所有被挪动的图标相对顺序不变，不会互相重叠
+        float shift = Math.max(cutW, holeR - firstX);
+        for (int i = 0; i < n; i++) {
+            View c = ((ViewGroup) v).getChildAt(i);
+            Object st = states.get(c);
+            if (st == null) {
+                continue;
+            }
+            float x = XposedHelpers.getFloatField(st, "mXTranslation");
+            int cw = c.getWidth() > 0 ? c.getWidth() : c.getMeasuredWidth();
+            if (x + cw > holeL) {
+                XposedHelpers.callMethod(st, "setXTranslation", x + shift);
+            }
+        }
         float vos = XposedHelpers.getFloatField(v, "mVisualOverflowStart");
-        if (vos > 0f && vos >= holeL - 4f) {
-            XposedHelpers.setFloatField(v, "mVisualOverflowStart", vos + cutW);
+        if (vos > 0f && (iconW <= 0 || vos + iconW > holeL)) {
+            XposedHelpers.setFloatField(v, "mVisualOverflowStart", vos + shift);
         }
     }
 }
