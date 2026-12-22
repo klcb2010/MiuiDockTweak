@@ -1,0 +1,237 @@
+package com.miui.docktweak;
+
+import android.graphics.Rect;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.widget.LinearLayout;
+
+import java.util.HashMap;
+import java.util.List;
+
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
+
+/**
+ * 状态栏通知图标：有挖孔（摄像头）时不再因为左半边宽度不够而提前显示省略号。
+ *
+ * 做法：
+ *  1) MiuiPhoneStatusBarView.updateCutoutLocation 后，把右侧系统图标容器改为 wrap_content，
+ *     挖孔占位 Space 收为 0，让左侧容器吃满到系统图标之前的全部宽度（含挖孔右侧的空闲区）。
+ *  2) NotificationIconContainer 的 paddingEnd 预留出挖孔宽度（容量计算时扣掉），
+ *     并在 calculateIconXTranslations 之后把落在挖孔范围内的图标整体右移一个挖孔宽度，
+ *     实现「跳过摄像头区域继续显示」。
+ */
+final class StatusBarIcons {
+
+    private static final String CLS_BAR_VIEW =
+            "com.android.systemui.statusbar.phone.MiuiPhoneStatusBarView";
+    private static final String CLS_ICON_CONTAINER =
+            "com.android.systemui.statusbar.phone.NotificationIconContainer";
+    private static final int ID_BAR_ROOT = 0x7f0b0b69;
+    private static final int EXTRA_GAP_PX = 14;
+
+    private static final java.util.WeakHashMap<View, Integer> sBasePadEnd =
+            new java.util.WeakHashMap<>();
+
+    private StatusBarIcons() {
+    }
+
+    static void install(ClassLoader cl) {
+        try {
+            Class<?> barCls = XposedHelpers.findClass(CLS_BAR_VIEW, cl);
+            XposedHelpers.findAndHookMethod(barCls, "updateCutoutLocation", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        widenLeftArea((View) param.thisObject);
+                    } catch (Throwable t) {
+                        log("widen err: " + t);
+                    }
+                }
+            });
+            log("hooked updateCutoutLocation");
+        } catch (Throwable t) {
+            log("hook bar failed: " + t);
+        }
+        try {
+            Class<?> iconCls = XposedHelpers.findClass(CLS_ICON_CONTAINER, cl);
+            XposedHelpers.findAndHookMethod(iconCls, "onMeasure", int.class, int.class,
+                    new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            try {
+                                View v = (View) param.thisObject;
+                                if (!isStatusBarContainer(v)) {
+                                    return;
+                                }
+                                int cut = cutoutWidth(v);
+                                Integer base = sBasePadEnd.get(v);
+                                if (base == null) {
+                                    base = v.getPaddingEnd();
+                                    sBasePadEnd.put(v, base);
+                                }
+                                int want = base + (cut > 0 ? cut + EXTRA_GAP_PX : 0);
+                                if (v.getPaddingEnd() != want) {
+                                    v.setPaddingRelative(v.getPaddingStart(), v.getPaddingTop(),
+                                            want, v.getPaddingBottom());
+                                }
+                            } catch (Throwable t) {
+                                log("measure err: " + t);
+                            }
+                        }
+                    });
+            XposedHelpers.findAndHookMethod(iconCls, "calculateIconXTranslations",
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            try {
+                                applyGap((View) param.thisObject);
+                            } catch (Throwable t) {
+                                log("gap err: " + t);
+                            }
+                        }
+                    });
+            log("hooked NotificationIconContainer");
+        } catch (Throwable t) {
+            log("hook icon container failed: " + t);
+        }
+    }
+
+    private static void log(String s) {
+        XposedBridge.log("MiuiDockTweak: sbi " + s);
+    }
+
+    /** 只在状态栏（MiuiPhoneStatusBarView 内）生效 */
+    private static boolean isStatusBarContainer(View v) {
+        for (int i = 0; i < 12 && v != null; i++) {
+            if (v.getId() == ID_BAR_ROOT) {
+                return true;
+            }
+            Object p = v.getParent();
+            v = p instanceof View ? (View) p : null;
+        }
+        return false;
+    }
+
+    private static int cutoutWidth(View v) {
+        try {
+            View root = v.getRootView();
+            if (root == null) {
+                return 0;
+            }
+            WindowInsets wi = root.getRootWindowInsets();
+            if (wi == null) {
+                return 0;
+            }
+            Rect r = pickCutout(wi);
+            return r == null ? 0 : r.width();
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    private static Rect pickCutout(WindowInsets wi) {
+        try {
+            if (wi.getDisplayCutout() == null) {
+                return null;
+            }
+            List<Rect> rects = wi.getDisplayCutout().getBoundingRects();
+            if (rects == null) {
+                return null;
+            }
+            for (Rect r : rects) {
+                if (r != null && r.width() > 0 && r.height() > 0) {
+                    return r;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static void widenLeftArea(View bar) {
+        int type = XposedHelpers.getIntField(bar, "mCurrentStatusBarType");
+        if (type != 1) {
+            return;
+        }
+        View sys = (View) XposedHelpers.getObjectField(bar, "mSystemIconArea");
+        View cut = (View) XposedHelpers.getObjectField(bar, "mCutoutSpace");
+        if (sys == null || cut == null) {
+            return;
+        }
+        boolean changed = false;
+        ViewGroup.LayoutParams lp = sys.getLayoutParams();
+        if (lp instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) lp;
+            if (p.width != ViewGroup.LayoutParams.WRAP_CONTENT || p.weight != 0f) {
+                p.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                p.weight = 0f;
+                sys.setLayoutParams(p);
+                changed = true;
+            }
+        }
+        if (cut.getVisibility() != View.GONE) {
+            cut.setVisibility(View.GONE);
+            changed = true;
+        }
+        ViewGroup.LayoutParams clp = cut.getLayoutParams();
+        if (clp != null && clp.width != 0) {
+            clp.width = 0;
+            cut.setLayoutParams(clp);
+            changed = true;
+        }
+        if (changed) {
+            bar.requestLayout();
+            log("widen left area");
+        }
+    }
+
+    private static void applyGap(View v) {
+        if (!isStatusBarContainer(v)) {
+            return;
+        }
+        View root = v.getRootView();
+        if (root == null) {
+            return;
+        }
+        WindowInsets wi = root.getRootWindowInsets();
+        if (wi == null) {
+            return;
+        }
+        Rect hole = pickCutout(wi);
+        if (hole == null) {
+            return;
+        }
+        int[] loc = new int[2];
+        v.getLocationInWindow(loc);
+        float holeL = hole.left - loc[0];
+        float holeR = hole.right - loc[0];
+        float cutW = hole.width();
+        if (holeR <= 0 || holeL > v.getWidth()) {
+            return;
+        }
+        HashMap states = (HashMap) XposedHelpers.getObjectField(v, "mIconStates");
+        if (states != null) {
+            int n = v instanceof ViewGroup ? ((ViewGroup) v).getChildCount() : 0;
+            for (int i = 0; i < n; i++) {
+                View c = ((ViewGroup) v).getChildAt(i);
+                Object st = states.get(c);
+                if (st == null) {
+                    continue;
+                }
+                float x = XposedHelpers.getFloatField(st, "mXTranslation");
+                int cw = c.getWidth() > 0 ? c.getWidth() : c.getMeasuredWidth();
+                if (x + cw > holeL && x < holeR) {
+                    float nx = Math.max(x + cutW, holeR);
+                    XposedHelpers.callMethod(st, "setXTranslation", nx);
+                }
+            }
+        }
+        float vos = XposedHelpers.getFloatField(v, "mVisualOverflowStart");
+        if (vos > 0f && vos >= holeL - 4f) {
+            XposedHelpers.setFloatField(v, "mVisualOverflowStart", vos + cutW);
+        }
+    }
+}
