@@ -93,8 +93,8 @@ final class StatusBarIcons {
                                 if (!isStatusBarContainer(v)) {
                                     return;
                                 }
-                                v.setClipChildren(false);
-                                v.setClipToPadding(false);
+                                XposedHelpers.callMethod(v, "setClipChildren", false);
+                                XposedHelpers.callMethod(v, "setClipToPadding", false);
                                 int cut = cutoutWidth(v);
                                 Integer base = sBasePadEnd.get(v);
                                 if (base == null) {
