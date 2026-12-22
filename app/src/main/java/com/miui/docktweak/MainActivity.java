@@ -29,6 +29,8 @@ public class MainActivity extends Activity {
     private EditText etGap;
     private EditText etExtra;
     private CheckBox cbDump;
+    private CheckBox cbSbWeek;
+    private CheckBox cbSbDate;
     private Button btnRestart;
 
     @Override
@@ -43,6 +45,8 @@ public class MainActivity extends Activity {
         etGap = findViewById(R.id.et_gap);
         etExtra = findViewById(R.id.et_extra);
         cbDump = findViewById(R.id.cb_dump);
+        cbSbWeek = findViewById(R.id.cb_sb_week);
+        cbSbDate = findViewById(R.id.cb_sb_date);
         Button save = findViewById(R.id.btn_save);
         btnRestart = findViewById(R.id.btn_restart);
 
@@ -60,19 +64,23 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) {
         }
         swBattOutline.setChecked(battOn);
+        cbSbWeek.setChecked(sp.getBoolean("sb_week", false));
+        cbSbDate.setChecked(sp.getBoolean("sb_date", false));
 
         save.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 savePrefs(sp);
                 final String b64 = confBase64();
+                final boolean sbWeekOn = cbSbWeek.isChecked();
+                final boolean sbDateOn = cbSbDate.isChecked();
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
                         final boolean battOutline = swBattOutline.isChecked();
-                        String r0 = execRoot(writeConfCmd(b64, battOutline), true);
+                        String r0 = execRoot(writeConfCmd(b64, battOutline, sbWeekOn, sbDateOn), true);
                         if (!r0.contains("ok")) {
-                            r0 = r0 + " ;; retry-normal ;; " + execRoot(writeConfCmd(b64, battOutline), false);
+                            r0 = r0 + " ;; retry-normal ;; " + execRoot(writeConfCmd(b64, battOutline, sbWeekOn, sbDateOn), false);
                         }
                         final String r = r0;
                         writeUiLog("save: " + r.replace('\n', '|'));
@@ -140,6 +148,8 @@ public class MainActivity extends Activity {
                 .putInt("extra_down_dp", parse(etExtra))
                 .putBoolean("dump_log", cbDump.isChecked())
                 .putBoolean("battery_outline", swBattOutline.isChecked())
+                .putBoolean("sb_week", cbSbWeek.isChecked())
+                .putBoolean("sb_date", cbSbDate.isChecked())
                 .commit();
     }
 
@@ -164,7 +174,7 @@ public class MainActivity extends Activity {
         return Base64.encodeToString(conf.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
     }
 
-    private static String writeConfCmd(String b64, boolean battOutline) {
+    private static String writeConfCmd(String b64, boolean battOutline, boolean sbWeek, boolean sbDate) {
         StringBuilder sb = new StringBuilder();
         sb.append("echo '--root--'; ");
         for (String root : new String[]{"/data/user_de/0/" + LAUNCHER_PKG, "/data/user/0/" + LAUNCHER_PKG}) {
@@ -180,6 +190,8 @@ public class MainActivity extends Activity {
                     .append("fi; ");
         }
         sb.append("settings put global docktweak_batt_outline ").append(battOutline ? 1 : 0).append(" 2>&1; ")
+                .append("settings put global docktweak_sb_week ").append(sbWeek ? 1 : 0).append(" 2>&1; ")
+                .append("settings put global docktweak_sb_date ").append(sbDate ? 1 : 0).append(" 2>&1; ")
                 .append("echo '--batt--'; settings get global docktweak_batt_outline 2>&1; ")
                 .append("echo '--cat--'; cat ").append(CONF_PATH).append(" 2>&1; ")
                 .append("echo '--end--'; echo ok");
@@ -190,7 +202,9 @@ public class MainActivity extends Activity {
         btnRestart.setEnabled(false);
         Toast.makeText(this, "正在重启桌面…", Toast.LENGTH_SHORT).show();
         final String b64 = confBase64();
-        final String cmd = writeConfCmd(b64, swBattOutline.isChecked()) + "; "
+        final boolean sbWeekOn = cbSbWeek.isChecked();
+        final boolean sbDateOn = cbSbDate.isChecked();
+        final String cmd = writeConfCmd(b64, swBattOutline.isChecked(), sbWeekOn, sbDateOn) + "; "
                 + "pid=$(pidof " + LAUNCHER_PKG + ");"
                 + "if [ -n \"$pid\" ]; then kill -9 $pid; fi;"
                 + "sleep 1;"

@@ -48,6 +48,7 @@ public class HookEntry implements IXposedHookLoadPackage {
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
         if (SYSUI_PKG.equals(lpparam.packageName)) {
             BatteryOutline.install(lpparam.classLoader);
+            StatusBarDate.install(lpparam.classLoader);
             return;
         }
         if (!LAUNCHER_PKG.equals(lpparam.packageName)) {

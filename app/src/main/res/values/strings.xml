@@ -18,4 +18,6 @@
     </string-array>
     <string name="title_battery_outline">Battery icon: outline capsule (white border + number inside)</string>
     <string name="btn_restart_sysui">Restart SystemUI</string>
+    <string name="title_sb_week">Status bar clock: show weekday (e.g. Tue)</string>
+    <string name="title_sb_date">Status bar clock: show date (e.g. Dec 22)</string>
 </resources>

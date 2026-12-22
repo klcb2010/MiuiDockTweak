@@ -14,4 +14,6 @@
     <string name="hint_restart">重启方法：设置 → 应用 → 应用管理 → 系统桌面 → 强行停止</string>
     <string name="title_battery_outline">状态栏电池：描边胶囊（白色细边框＋内嵌数字）</string>
     <string name="btn_restart_sysui">重启系统界面</string>
+    <string name="title_sb_week">状态栏时间左侧：显示星期（如 周二）</string>
+    <string name="title_sb_date">状态栏时间左侧：显示日期（如 12月22日）</string>
 </resources>
