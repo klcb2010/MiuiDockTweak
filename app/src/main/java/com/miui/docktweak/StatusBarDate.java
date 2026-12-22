@@ -74,7 +74,6 @@ final class StatusBarDate {
                     }
                 }
             });
-            XposedBridge.log("MiuiDockTweak: hooked MiuiClock.updateTime for status bar date");
         } catch (Throwable t) {
             XposedBridge.log("MiuiDockTweak: hook MiuiClock failed: " + t);
         }

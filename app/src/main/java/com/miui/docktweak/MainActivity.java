@@ -74,13 +74,14 @@ public class MainActivity extends Activity {
                 final String b64 = confBase64();
                 final boolean sbWeekOn = cbSbWeek.isChecked();
                 final boolean sbDateOn = cbSbDate.isChecked();
+                final boolean dumpOn = cbDump.isChecked();
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
                         final boolean battOutline = swBattOutline.isChecked();
-                        String r0 = execRoot(writeConfCmd(b64, battOutline, sbWeekOn, sbDateOn), true);
+                        String r0 = execRoot(writeConfCmd(b64, battOutline, sbWeekOn, sbDateOn, dumpOn), true);
                         if (!r0.contains("ok")) {
-                            r0 = r0 + " ;; retry-normal ;; " + execRoot(writeConfCmd(b64, battOutline, sbWeekOn, sbDateOn), false);
+                            r0 = r0 + " ;; retry-normal ;; " + execRoot(writeConfCmd(b64, battOutline, sbWeekOn, sbDateOn, dumpOn), false);
                         }
                         final String r = r0;
                         writeUiLog("save: " + r.replace('\n', '|'));
@@ -174,7 +175,7 @@ public class MainActivity extends Activity {
         return Base64.encodeToString(conf.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
     }
 
-    private static String writeConfCmd(String b64, boolean battOutline, boolean sbWeek, boolean sbDate) {
+    private static String writeConfCmd(String b64, boolean battOutline, boolean sbWeek, boolean sbDate, boolean dumpLog) {
         StringBuilder sb = new StringBuilder();
         sb.append("echo '--root--'; ");
         for (String root : new String[]{"/data/user_de/0/" + LAUNCHER_PKG, "/data/user/0/" + LAUNCHER_PKG}) {
@@ -192,6 +193,7 @@ public class MainActivity extends Activity {
         sb.append("settings put global docktweak_batt_outline ").append(battOutline ? 1 : 0).append(" 2>&1; ")
                 .append("settings put global docktweak_sb_week ").append(sbWeek ? 1 : 0).append(" 2>&1; ")
                 .append("settings put global docktweak_sb_date ").append(sbDate ? 1 : 0).append(" 2>&1; ")
+                .append("settings put global docktweak_dump_log ").append(dumpLog ? 1 : 0).append(" 2>&1; ")
                 .append("echo '--batt--'; settings get global docktweak_batt_outline 2>&1; ")
                 .append("echo '--cat--'; cat ").append(CONF_PATH).append(" 2>&1; ")
                 .append("echo '--end--'; echo ok");
@@ -204,7 +206,7 @@ public class MainActivity extends Activity {
         final String b64 = confBase64();
         final boolean sbWeekOn = cbSbWeek.isChecked();
         final boolean sbDateOn = cbSbDate.isChecked();
-        final String cmd = writeConfCmd(b64, swBattOutline.isChecked(), sbWeekOn, sbDateOn) + "; "
+        final String cmd = writeConfCmd(b64, swBattOutline.isChecked(), sbWeekOn, sbDateOn, cbDump.isChecked()) + "; "
                 + "pid=$(pidof " + LAUNCHER_PKG + ");"
                 + "if [ -n \"$pid\" ]; then kill -9 $pid; fi;"
                 + "sleep 1;"

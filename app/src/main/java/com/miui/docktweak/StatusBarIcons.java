@@ -2,6 +2,8 @@ package com.miui.docktweak;
 
 import android.content.res.Resources;
 import android.graphics.Rect;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -36,6 +38,8 @@ final class StatusBarIcons {
     private static final java.util.WeakHashMap<View, int[]> sBasePads = new java.util.WeakHashMap<>();
     private static int sDiagCount = 0;
     private static boolean sIslandLogged = false;
+    private static volatile boolean sDump = false;
+    private static long sDumpAt = 0;
 
     private static final java.util.WeakHashMap<View, Integer> sBasePadEnd =
             new java.util.WeakHashMap<>();
@@ -50,7 +54,9 @@ final class StatusBarIcons {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
                     try {
-                        widenLeftArea((View) param.thisObject);
+                        View bar = (View) param.thisObject;
+                        refreshDump(bar.getContext());
+                        widenLeftArea(bar);
                     } catch (Throwable t) {
                         log("widen err: " + t);
                     }
@@ -94,6 +100,7 @@ final class StatusBarIcons {
                                 if (!isStatusBarContainer(v)) {
                                     return;
                                 }
+                                refreshDump(v.getContext());
                                 XposedHelpers.callMethod(v, "setClipChildren", false);
                                 XposedHelpers.callMethod(v, "setClipToPadding", false);
                                 int cut = cutoutWidth(v);
@@ -139,6 +146,7 @@ final class StatusBarIcons {
                                 if (!isStatusBarContainer(v)) {
                                     return;
                                 }
+                                refreshDump(v.getContext());
                                 Object inject = XposedHelpers.getObjectField(v, "mInject");
                                 Object mon = inject == null ? null
                                         : XposedHelpers.getObjectField(inject, "_islandMonitor");
@@ -188,7 +196,26 @@ final class StatusBarIcons {
         }
     }
 
+    private static void refreshDump(android.content.Context ctx) {
+        if (ctx == null) {
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (now - sDumpAt < 1500) {
+            return;
+        }
+        sDumpAt = now;
+        try {
+            sDump = Settings.Global.getInt(ctx.getContentResolver(), "docktweak_dump_log", 0) != 0;
+        } catch (Throwable ignored) {
+            sDump = false;
+        }
+    }
+
     private static void log(String s) {
+        if (!sDump) {
+            return;
+        }
         XposedBridge.log("MiuiDockTweak: sbi " + s);
     }
 
