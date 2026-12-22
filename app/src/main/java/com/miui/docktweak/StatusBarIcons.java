@@ -34,6 +34,7 @@ final class StatusBarIcons {
     private static final int ID_BAR_CONTENT = 0x7f0b0b6c;
     private static final int EXTRA_GAP_PX = 14;
     private static final java.util.WeakHashMap<View, int[]> sBasePads = new java.util.WeakHashMap<>();
+    private static int sDiagCount = 0;
 
     private static final java.util.WeakHashMap<View, Integer> sBasePadEnd =
             new java.util.WeakHashMap<>();
@@ -61,6 +62,16 @@ final class StatusBarIcons {
                         adjustEdgePadding((View) param.thisObject);
                     } catch (Throwable t) {
                         log("pad err: " + t);
+                    }
+                }
+            });
+            XposedHelpers.findAndHookMethod(barCls, "updateSafeInsets", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    try {
+                        shrinkSafeInsets((View) param.thisObject);
+                    } catch (Throwable t) {
+                        log("inset err: " + t);
                     }
                 }
             });
@@ -103,6 +114,20 @@ final class StatusBarIcons {
                                 applyGap((View) param.thisObject);
                             } catch (Throwable t) {
                                 log("gap err: " + t);
+                            }
+                        }
+                    });
+            XposedHelpers.findAndHookMethod(iconCls, "onLayout",
+                    boolean.class, int.class, int.class, int.class, int.class,
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            try {
+                                View v = (View) param.thisObject;
+                                if (isStatusBarContainer(v)) {
+                                    diag(v, "layout");
+                                }
+                            } catch (Throwable ignored) {
                             }
                         }
                     });
@@ -198,7 +223,79 @@ final class StatusBarIcons {
         }
         if (changed) {
             bar.requestLayout();
-            log("widen left area");
+            try {
+                View left = (View) XposedHelpers.getObjectField(bar, "mStatusBarLeftContainer");
+                View drip = (View) XposedHelpers.getObjectField(bar, "mDripStatusBarNotificationIconArea");
+                int[] sl = new int[2];
+                sys.getLocationInWindow(sl);
+                int[] ll = new int[2];
+                if (left != null) {
+                    left.getLocationInWindow(ll);
+                }
+                log("widen left area: barW=" + bar.getWidth()
+                        + " left=" + (left == null ? -1 : left.getWidth())
+                        + "@" + ll[0] + " sys=" + sys.getWidth() + "@" + sl[0]
+                        + " drip=" + (drip == null ? -1 : drip.getWidth()));
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void shrinkSafeInsets(View bar) {
+        View content = bar.findViewById(0x7f0b0b70);
+        if (content == null) {
+            return;
+        }
+        int reduce = Math.max(16, Math.round(Resources.getSystem().getDisplayMetrics().density * 16f));
+        int pl = Math.max(0, content.getPaddingLeft() - reduce);
+        int pr = Math.max(0, content.getPaddingRight() - reduce);
+        if (content.getPaddingLeft() != pl || content.getPaddingRight() != pr) {
+            content.setPadding(pl, content.getPaddingTop(), pr, content.getPaddingBottom());
+        }
+    }
+
+    private static void diag(View v, String tag) {
+        if (sDiagCount >= 14) {
+            return;
+        }
+        sDiagCount++;
+        try {
+            int[] loc = new int[2];
+            v.getLocationInWindow(loc);
+            StringBuilder sb = new StringBuilder();
+            sb.append(tag).append(" w=").append(v.getWidth())
+                    .append(" x=").append(loc[0])
+                    .append(" ps=").append(v.getPaddingStart())
+                    .append(" pe=").append(v.getPaddingEnd())
+                    .append(" aw=").append(XposedHelpers.callMethod(v, "getActualWidth"))
+                    .append(" rb=").append(XposedHelpers.callMethod(v, "getRightBound"));
+            try {
+                Rect h = pickCutout(v.getRootView().getRootWindowInsets());
+                sb.append(" hole=").append(h == null ? "null" : (h.left + "," + h.right));
+            } catch (Throwable ignored) {
+            }
+            HashMap states = (HashMap) XposedHelpers.getObjectField(v, "mIconStates");
+            int n = v instanceof ViewGroup ? ((ViewGroup) v).getChildCount() : 0;
+            sb.append(" n=").append(n);
+            for (int i = 0; i < n && i < 10; i++) {
+                View c = ((ViewGroup) v).getChildAt(i);
+                float tx = c.getTranslationX();
+                Object st = states == null ? null : states.get(c);
+                if (st != null) {
+                    try {
+                        tx = XposedHelpers.getFloatField(st, "mXTranslation");
+                    } catch (Throwable ignored) {
+                    }
+                }
+                sb.append(" [").append(i).append(" tx=").append(Math.round(tx))
+                        .append(" w=").append(c.getWidth())
+                        .append(" vis=").append(c.getVisibility()).append("]");
+            }
+            sb.append(" vos=").append(XposedHelpers.getFloatField(v, "mVisualOverflowStart"))
+                    .append(" ov=").append(XposedHelpers.getBooleanField(v, "mIsShowingOverflowDot"));
+            log(sb.toString());
+        } catch (Throwable t) {
+            log("diag err: " + t);
         }
     }
 
