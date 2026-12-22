@@ -83,13 +83,18 @@ final class StatusBarIcons {
             Class<?> iconCls = XposedHelpers.findClass(CLS_ICON_CONTAINER, cl);
             XposedHelpers.findAndHookMethod(iconCls, "onMeasure", int.class, int.class,
                     new XC_MethodHook() {
+                        private int mSpecW;
+
                         @Override
                         protected void beforeHookedMethod(MethodHookParam param) {
+                            mSpecW = 0;
                             try {
                                 View v = (View) param.thisObject;
                                 if (!isStatusBarContainer(v)) {
                                     return;
                                 }
+                                v.setClipChildren(false);
+                                v.setClipToPadding(false);
                                 int cut = cutoutWidth(v);
                                 Integer base = sBasePadEnd.get(v);
                                 if (base == null) {
@@ -101,8 +106,26 @@ final class StatusBarIcons {
                                     v.setPaddingRelative(v.getPaddingStart(), v.getPaddingTop(),
                                             want, v.getPaddingBottom());
                                 }
+                                int wSpec = (Integer) param.args[0];
+                                mSpecW = android.view.View.MeasureSpec.getSize(wSpec);
                             } catch (Throwable t) {
                                 log("measure err: " + t);
+                            }
+                        }
+
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            try {
+                                View v = (View) param.thisObject;
+                                // 铺满父容器可用宽度，避免 wrap_content 把右移后的图标裁半
+                                if (mSpecW > 0 && isStatusBarContainer(v)) {
+                                    int h = v.getMeasuredHeight();
+                                    if (v.getMeasuredWidth() != mSpecW) {
+                                        v.setMeasuredDimension(mSpecW, h);
+                                    }
+                                }
+                            } catch (Throwable t) {
+                                log("measure after err: " + t);
                             }
                         }
                     });
