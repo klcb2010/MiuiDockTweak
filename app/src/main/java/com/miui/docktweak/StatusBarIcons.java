@@ -121,7 +121,7 @@ final class StatusBarIcons {
                                 if (mSpecW > 0 && isStatusBarContainer(v)) {
                                     int h = v.getMeasuredHeight();
                                     if (v.getMeasuredWidth() != mSpecW) {
-                                        v.setMeasuredDimension(mSpecW, h);
+                                        XposedHelpers.callMethod(v, "setMeasuredDimension", mSpecW, h);
                                     }
                                 }
                             } catch (Throwable t) {
