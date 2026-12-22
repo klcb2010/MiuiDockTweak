@@ -35,6 +35,7 @@ final class StatusBarIcons {
     private static final int EXTRA_GAP_PX = 14;
     private static final java.util.WeakHashMap<View, int[]> sBasePads = new java.util.WeakHashMap<>();
     private static int sDiagCount = 0;
+    private static boolean sIslandLogged = false;
 
     private static final java.util.WeakHashMap<View, Integer> sBasePadEnd =
             new java.util.WeakHashMap<>();
@@ -131,6 +132,33 @@ final class StatusBarIcons {
                     });
             XposedHelpers.findAndHookMethod(iconCls, "calculateIconXTranslations",
                     new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            try {
+                                View v = (View) param.thisObject;
+                                if (!isStatusBarContainer(v)) {
+                                    return;
+                                }
+                                Object inject = XposedHelpers.getObjectField(v, "mInject");
+                                Object mon = inject == null ? null
+                                        : XposedHelpers.getObjectField(inject, "_islandMonitor");
+                                if (mon != null) {
+                                    int iw = XposedHelpers.getIntField(mon, "islandWidth");
+                                    boolean showing = XposedHelpers.getBooleanField(mon, "islandShowing");
+                                    if (!sIslandLogged) {
+                                        sIslandLogged = true;
+                                        log("islandWidth=" + iw + " showing=" + showing);
+                                    }
+                                    if (!showing && iw >= 0) {
+                                        // 关闭「越过岛宽度即折叠成省略号」的逻辑，容量只按 rightBound 判断
+                                        XposedHelpers.setIntField(mon, "islandWidth", -1);
+                                    }
+                                }
+                            } catch (Throwable t) {
+                                log("pre calc err: " + t);
+                            }
+                        }
+
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
                             try {
