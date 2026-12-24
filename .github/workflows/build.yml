@@ -110,13 +110,13 @@ jobs:
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
           mkdir -p release
-          cp "$APK" "release/MiuiDockTweak-v2.23-release.apk"
+          cp "$APK" "release/XiaomiTweak-v2.35-release.apk"
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ci-${{ github.run_number }}
-          name: MiuiDockTweak ci-${{ github.run_number }}
+          name: XiaomiTweak ci-${{ github.run_number }}
           body: |
             自动构建（固定 Keystore 正式签名）。适用 com.miui.home（HyperOS / MIUI 系统桌面）。
-          files: release/MiuiDockTweak-v2.23-release.apk
+          files: release/XiaomiTweak-v2.35-release.apk

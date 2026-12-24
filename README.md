@@ -1,4 +1,4 @@
-# MiuiDockTweak
+# XiaomiTweak
 
 LSPosed 模块，用于小米桌面（`com.miui.home`，HyperOS / MIUI）：
 隐藏页面指示器、Dock 栏贴底、补满桌面图标行数（默认 7 行）。
@@ -6,7 +6,7 @@ LSPosed 模块，用于小米桌面（`com.miui.home`，HyperOS / MIUI）：
 ## 应用方法
 
 1. 安装 APK。
-2. LSPosed → 模块 → 勾选 **桌面 Dock 微调** → 作用域只勾 **系统桌面**（`com.miui.home`）。
+2. LSPosed → 模块 → 勾选 **XiaomiTweak** → 作用域只勾 **系统桌面**（`com.miui.home`）。
 3. 重启系统桌面：设置 → 应用 → 应用管理 → 系统桌面 → 强行停止。
 4. 打开模块图标调参数，点「重启桌面」（首次会弹 root 授权）即可生效，无需手动强停。
 
