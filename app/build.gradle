@@ -3,15 +3,15 @@ plugins {
 }
 
 android {
-    namespace 'com.miui.docktweak'
+    namespace 'com.miui.XiaomiTweak'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.miui.docktweak'
+        applicationId 'com.miui.XiaomiTweak'
         minSdk 26
         targetSdk 34
-        versionCode 45
-        versionName '2.35'
+        versionCode 46
+        versionName '2.36'
     }
 
     buildTypes {

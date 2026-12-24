@@ -1,4 +1,4 @@
-package com.miui.docktweak;
+package com.miui.XiaomiTweak;
 
 import android.content.res.Resources;
 import android.graphics.Rect;

@@ -1,4 +1,4 @@
-package com.miui.docktweak;
+package com.miui.XiaomiTweak;
 
 import android.content.Context;
 import android.os.SystemClock;

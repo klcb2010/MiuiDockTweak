@@ -1,4 +1,4 @@
-package com.miui.docktweak;
+package com.miui.XiaomiTweak;
 
 import android.content.res.Resources;
 import android.util.Log;
@@ -26,7 +26,7 @@ public class HookEntry implements IXposedHookLoadPackage {
     public static final String TAG = "MiuiDockTweak";
 
     private static final String LAUNCHER_PKG = "com.miui.home";
-    private static final String MODULE_PKG = "com.miui.docktweak";
+    private static final String MODULE_PKG = "com.miui.XiaomiTweak";
     private static final String PREFS_NAME = "config";
 
     private static final String CLS_GRID_RULES = "com.miui.home.common.gridconfig.GridSizeCalRules";

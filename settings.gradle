@@ -15,5 +15,5 @@ dependencyResolutionManagement {
         maven { url 'https://maven.aliyun.com/repository/google' }
     }
 }
-rootProject.name = 'MiuiDockTweak'
+rootProject.name = 'XiaomiTweak'
 include ':app'
