@@ -9,7 +9,6 @@ import android.view.ViewGroup;
 import java.util.ArrayList;
 import java.util.List;
 
-import de.robv.android.xposed.AndroidAppHelper;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
@@ -37,7 +36,9 @@ public class SmsHook {
         sReadAt = now;
         try {
             if (ctx == null) {
-                ctx = AndroidAppHelper.currentApplication();
+                Object appObj = XposedHelpers.callStaticMethod(
+                        XposedHelpers.findClass("android.app.ActivityThread", null), "currentApplication");
+                ctx = appObj instanceof Context ? (Context) appObj : null;
             }
             if (ctx == null) {
                 return;
