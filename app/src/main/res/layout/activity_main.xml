@@ -35,6 +35,13 @@
             android:layout_height="wrap_content"
             android:text="@string/title_sb_date" />
 
+        <CheckBox
+            android:id="@+id/cb_sms_clean"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/title_sms_clean" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -114,6 +121,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:text="@string/btn_restart_sysui" />
+
+        <Button
+            android:id="@+id/btn_restart_sms"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/btn_restart_sms" />
 
         <TextView
             android:id="@+id/tv_hint"

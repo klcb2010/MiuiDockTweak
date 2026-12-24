@@ -43,6 +43,7 @@ public class HookEntry implements IXposedHookLoadPackage {
     private static volatile int sHotSeatsHeight = 0;
 
     private static final String SYSUI_PKG = "com.android.systemui";
+    private static final String MMS_PKG = "com.android.mms";
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
@@ -50,6 +51,10 @@ public class HookEntry implements IXposedHookLoadPackage {
             BatteryOutline.install(lpparam.classLoader);
             StatusBarDate.install(lpparam.classLoader);
             StatusBarIcons.install(lpparam.classLoader);
+            return;
+        }
+        if (MMS_PKG.equals(lpparam.packageName)) {
+            SmsHook.install(lpparam.classLoader);
             return;
         }
         if (!LAUNCHER_PKG.equals(lpparam.packageName)) {

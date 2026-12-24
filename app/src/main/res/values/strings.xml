@@ -15,9 +15,12 @@
     <string-array name="xposed_scope">
         <item>com.miui.home</item>
         <item>com.android.systemui</item>
+        <item>com.android.mms</item>
     </string-array>
     <string name="title_battery_outline">Battery icon: outline capsule (white border + number inside)</string>
     <string name="btn_restart_sysui">Restart SystemUI</string>
     <string name="title_sb_week">Status bar clock: show weekday (e.g. Tue)</string>
     <string name="title_sb_date">Status bar clock: show date (e.g. Dec 22)</string>
+    <string name="title_sms_clean">Block SMS promos (smart SMS buttons & bottom service bar)</string>
+    <string name="btn_restart_sms">Restart SMS</string>
 </resources>
