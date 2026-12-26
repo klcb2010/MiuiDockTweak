@@ -23,4 +23,5 @@
     <string name="title_sb_date">Status bar clock: show date (e.g. Dec 22)</string>
     <string name="title_sms_clean">Block SMS promos (smart SMS buttons &amp; bottom service bar)</string>
     <string name="btn_restart_sms">Restart SMS</string>
+    <string name="title_sb_seconds">Show seconds on status bar clock (e.g. 12:34:56)</string>
 </resources>

@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
     private CheckBox cbSbWeek;
     private CheckBox cbSbDate;
     private CheckBox cbSmsClean;
+    private CheckBox cbSbSeconds;
     private Button btnRestart;
 
     @Override
@@ -49,6 +50,7 @@ public class MainActivity extends Activity {
         cbSbWeek = findViewById(R.id.cb_sb_week);
         cbSbDate = findViewById(R.id.cb_sb_date);
         cbSmsClean = findViewById(R.id.cb_sms_clean);
+        cbSbSeconds = findViewById(R.id.cb_sb_seconds);
         Button save = findViewById(R.id.btn_save);
         btnRestart = findViewById(R.id.btn_restart);
 
@@ -68,6 +70,7 @@ public class MainActivity extends Activity {
         swBattOutline.setChecked(battOn);
         cbSbWeek.setChecked(sp.getBoolean("sb_week", false));
         cbSbDate.setChecked(sp.getBoolean("sb_date", false));
+        cbSbSeconds.setChecked(sp.getBoolean("sb_seconds", false));
         boolean smsClean = sp.getBoolean("sms_clean", true);
         try {
             smsClean = android.provider.Settings.Global.getInt(getContentResolver(),
@@ -85,13 +88,14 @@ public class MainActivity extends Activity {
                 final boolean sbDateOn = cbSbDate.isChecked();
                 final boolean dumpOn = cbDump.isChecked();
                 final boolean smsCleanOn = cbSmsClean.isChecked();
+                final boolean sbSecondsOn = cbSbSeconds.isChecked();
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
                         final boolean battOutline = swBattOutline.isChecked();
-                        String r0 = execRoot(writeConfCmd(b64, battOutline, sbWeekOn, sbDateOn, dumpOn, smsCleanOn), true);
+                        String r0 = execRoot(writeConfCmd(b64, battOutline, sbWeekOn, sbDateOn, dumpOn, smsCleanOn, sbSecondsOn), true);
                         if (!r0.contains("ok")) {
-                            r0 = r0 + " ;; retry-normal ;; " + execRoot(writeConfCmd(b64, battOutline, sbWeekOn, sbDateOn, dumpOn, smsCleanOn), false);
+                            r0 = r0 + " ;; retry-normal ;; " + execRoot(writeConfCmd(b64, battOutline, sbWeekOn, sbDateOn, dumpOn, smsCleanOn, sbSecondsOn), false);
                         }
                         final String r = r0;
                         writeUiLog("save: " + r.replace('\n', '|'));
@@ -194,6 +198,7 @@ public class MainActivity extends Activity {
                 .putBoolean("battery_outline", swBattOutline.isChecked())
                 .putBoolean("sb_week", cbSbWeek.isChecked())
                 .putBoolean("sb_date", cbSbDate.isChecked())
+                .putBoolean("sb_seconds", cbSbSeconds.isChecked())
                 .putBoolean("sms_clean", cbSmsClean.isChecked())
                 .commit();
     }
@@ -219,7 +224,7 @@ public class MainActivity extends Activity {
         return Base64.encodeToString(conf.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
     }
 
-    private static String writeConfCmd(String b64, boolean battOutline, boolean sbWeek, boolean sbDate, boolean dumpLog, boolean smsClean) {
+    private static String writeConfCmd(String b64, boolean battOutline, boolean sbWeek, boolean sbDate, boolean dumpLog, boolean smsClean, boolean sbSeconds) {
         StringBuilder sb = new StringBuilder();
         sb.append("echo '--root--'; ");
         for (String root : new String[]{"/data/user_de/0/" + LAUNCHER_PKG, "/data/user/0/" + LAUNCHER_PKG}) {
@@ -237,6 +242,7 @@ public class MainActivity extends Activity {
         sb.append("settings put global docktweak_batt_outline ").append(battOutline ? 1 : 0).append(" 2>&1; ")
                 .append("settings put global docktweak_sb_week ").append(sbWeek ? 1 : 0).append(" 2>&1; ")
                 .append("settings put global docktweak_sb_date ").append(sbDate ? 1 : 0).append(" 2>&1; ")
+                .append("settings put global docktweak_sb_seconds ").append(sbSeconds ? 1 : 0).append(" 2>&1; ")
                 .append("settings put global docktweak_dump_log ").append(dumpLog ? 1 : 0).append(" 2>&1; ")
                 .append("settings put global docktweak_sms_clean ").append(smsClean ? 1 : 0).append(" 2>&1; ")
                 .append("echo '--batt--'; settings get global docktweak_batt_outline 2>&1; ")
@@ -251,7 +257,8 @@ public class MainActivity extends Activity {
         final String b64 = confBase64();
         final boolean sbWeekOn = cbSbWeek.isChecked();
         final boolean sbDateOn = cbSbDate.isChecked();
-        final String cmd = writeConfCmd(b64, swBattOutline.isChecked(), sbWeekOn, sbDateOn, cbDump.isChecked(), cbSmsClean.isChecked()) + "; "
+        final boolean sbSecondsOn = cbSbSeconds.isChecked();
+        final String cmd = writeConfCmd(b64, swBattOutline.isChecked(), sbWeekOn, sbDateOn, cbDump.isChecked(), cbSmsClean.isChecked(), sbSecondsOn) + "; "
                 + "pid=$(pidof " + LAUNCHER_PKG + ");"
                 + "if [ -n \"$pid\" ]; then kill -9 $pid; fi;"
                 + "sleep 1;"

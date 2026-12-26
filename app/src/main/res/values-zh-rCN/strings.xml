@@ -18,4 +18,5 @@
     <string name="title_sb_date">状态栏时间左侧：显示日期（如 12月22日）</string>
     <string name="title_sms_clean">屏蔽短信推广（智能短信按钮 / 底部快捷服务栏）</string>
     <string name="btn_restart_sms">重启短信</string>
+    <string name="title_sb_seconds">状态栏时间：显示秒（如 12:34:56）</string>
 </resources>

@@ -36,6 +36,12 @@
             android:text="@string/title_sb_date" />
 
         <CheckBox
+            android:id="@+id/cb_sb_seconds"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/title_sb_seconds" />
+
+        <CheckBox
             android:id="@+id/cb_sms_clean"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
